@@ -2335,7 +2335,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.45.013';
+const APP_VERSION = '1.45.014';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -10255,11 +10255,30 @@ async function pubCargarBase(){
   try{ const { data: fb } = await sb.rpc('facebook_config', { p_empresa: state.empresaId }); PUB.host = fb?.host || ''; }catch(e){ PUB.host = ''; }
   const logo = state.logoUrl || m?.logo_url || '';
   PUB.logoImg = null;
-  if(logo){ PUB.logoImg = await pubImg(logo); }
+  if(logo){ PUB.logoImg = pubRecortar(await pubImg(logo)); }
   PUB.selloImg = null; { const su = PUB_SELLOS[state.empresaId] || m?.sello_url || ''; if(su) PUB.selloImg = await pubImg(su); }
   $('pub-sello-wrap').style.display = PUB.selloImg ? '' : 'none';
   $('pub-lista-precio').innerHTML = (state.listasPrecio||[]).filter(l=>l.activo!==false).map(l=>`<option value="${l.id}">${rpEsc(l.nombre)}</option>`).join('');
   const pub = (state.listasPrecio||[]).find(l=>/blico/i.test(l.nombre)); if(pub) $('pub-lista-precio').value = pub.id;
+}
+// Recorta los márgenes vacíos (transparentes o blancos) del logo para que se vea lo más grande posible en su cápsula
+function pubRecortar(img){
+  if(!img) return img;
+  try{
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height).data;
+    let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+    for(let y = 0; y < c.height; y++) for(let xx = 0; xx < c.width; xx++){
+      const i = (y*c.width + xx)*4;
+      if(d[i+3] > 20 && !(d[i] > 245 && d[i+1] > 245 && d[i+2] > 245)){ if(xx<x0)x0=xx; if(xx>x1)x1=xx; if(y<y0)y0=y; if(y>y1)y1=y; }
+    }
+    if(x1 < 0) return img;
+    const w = x1-x0+1, hh = y1-y0+1;
+    if(w > c.width*0.97 && hh > c.height*0.97) return img;
+    const o = document.createElement('canvas'); o.width = w; o.height = hh;
+    o.getContext('2d').drawImage(c, x0, y0, w, hh, 0, 0, w, hh); return o;
+  }catch(e){ return img; }
 }
 function pubImg(url){
   return new Promise(res=>{ const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = ()=>res(i); i.onerror = ()=>res(null); i.src = url.startsWith('data:') ? url : url + (url.includes('?')?'&':'?') + 'cb=' + (Date.now()%100000); });
@@ -10390,9 +10409,9 @@ function pubDibujarC(){
   const tel = pubTel(PUB.cfg?.telefono || '');
   if(tel){ ctx.font = `900 84px ${F}`; ctx.fillText(tel, 50, FY+62); }
   if(PUB.logoImg){
-    const bw = 330, bh = 112, bx = W-40-bw, by = FY+8;
+    const bw = 340, bh = 110, bx = W-40-bw, by = FY+6;
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 24); ctx.fill();
-    const r = Math.min((bw-14)/PUB.logoImg.width, (bh-10)/PUB.logoImg.height), lw = PUB.logoImg.width*r, lh = PUB.logoImg.height*r;
+    const r = Math.min((bw-30)/PUB.logoImg.width, (bh-24)/PUB.logoImg.height), lw = PUB.logoImg.width*r, lh = PUB.logoImg.height*r;
     ctx.drawImage(PUB.logoImg, bx+(bw-lw)/2, by+(bh-lh)/2, lw, lh);
   }
   ctx.fillStyle = txtBarra; ctx.textAlign = 'center';
@@ -10439,9 +10458,9 @@ function pubRedibujar(){
   ajuste.lin.forEach((l,i)=>ctx.fillText(l, 50, y0 + i*alto));
   // logo en una cápsula blanca (se ve con cualquier logo)
   if(PUB.logoImg){
-    const bw = 270, bh = 130, bx = W-50-bw, by = (HH-bh)/2;
+    const bw = 285, bh = 140, bx = W-45-bw, by = (HH-bh)/2;
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 26); ctx.fill();
-    const r = Math.min((bw-30)/PUB.logoImg.width, (bh-24)/PUB.logoImg.height);
+    const r = Math.min((bw-36)/PUB.logoImg.width, (bh-30)/PUB.logoImg.height);
     const lw = PUB.logoImg.width*r, lh = PUB.logoImg.height*r;
     ctx.drawImage(PUB.logoImg, bx+(bw-lw)/2, by+(bh-lh)/2, lw, lh);
   }
@@ -10466,7 +10485,7 @@ function pubRedibujar(){
   if(modelo==='A'){
     foto(40, HH+20, W-80, bodyH-40);
     if(mostrarPrecio) etiquetaPrecio(W-150, FY-150, 115);
-    pubSello(ctx, W-150, mostrarPrecio ? FY-150-115-120 : FY-150, 200); // arriba del precio (derecha)
+    pubSello(ctx, W-150, mostrarPrecio ? FY-150-115-128 : FY-150, 240); // arriba del precio (derecha)
   } else {
     foto(30, HH+20, 600, bodyH-40);
     const x0 = 650, ancho = W-x0-40;
@@ -10483,7 +10502,7 @@ function pubRedibujar(){
     });
     if(pubSelloOn()){ // precio un poco a la izquierda y sello a su derecha
       if(mostrarPrecio) etiquetaPrecio(x0+92, FY-110, 90);
-      pubSello(ctx, x0+ancho-90, FY-110, 180);
+      pubSello(ctx, x0+ancho-100, FY-110, 200);
     } else if(mostrarPrecio) etiquetaPrecio(x0+ancho/2, FY-110, 90);
   }
   // pie
