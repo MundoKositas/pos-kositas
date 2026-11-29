@@ -2356,7 +2356,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.45.018';
+const APP_VERSION = '1.45.019';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -10337,7 +10337,7 @@ async function pubCargarBase(){
   const pub = (state.listasPrecio||[]).find(l=>/blico/i.test(l.nombre)); if(pub) $('pub-lista-precio').value = pub.id;
 }
 // Recorta los márgenes vacíos (transparentes o blancos) del logo para que se vea lo más grande posible en su cápsula
-function pubRecortar(img){
+function pubRecortar(img, esFoto){
   if(!img) return img;
   try{
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
@@ -10346,10 +10346,16 @@ function pubRecortar(img){
     let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
     for(let y = 0; y < c.height; y++) for(let xx = 0; xx < c.width; xx++){
       const i = (y*c.width + xx)*4;
-      if(d[i+3] > 20 && !(d[i] > 245 && d[i+1] > 245 && d[i+2] > 245)){ if(xx<x0)x0=xx; if(xx>x1)x1=xx; if(y<y0)y0=y; if(y>y1)y1=y; }
+      const umbral = esFoto ? 238 : 245;
+      if(d[i+3] > 20 && !(d[i] > umbral && d[i+1] > umbral && d[i+2] > umbral)){ if(xx<x0)x0=xx; if(xx>x1)x1=xx; if(y<y0)y0=y; if(y>y1)y1=y; }
     }
     if(x1 < 0) return img;
+    if(esFoto){ // deja un pequeño respiro alrededor del producto
+      const mx = Math.round((x1-x0)*0.03), my = Math.round((y1-y0)*0.03);
+      x0 = Math.max(0, x0-mx); y0 = Math.max(0, y0-my); x1 = Math.min(c.width-1, x1+mx); y1 = Math.min(c.height-1, y1+my);
+    }
     const w = x1-x0+1, hh = y1-y0+1;
+    if(esFoto && (w*hh < c.width*c.height*0.08)) return img; // algo raro (casi todo blanco): no recortar
     if(w > c.width*0.97 && hh > c.height*0.97) return img;
     const o = document.createElement('canvas'); o.width = w; o.height = hh;
     o.getContext('2d').drawImage(c, x0, y0, w, hh, 0, 0, w, hh); return o;
@@ -10391,12 +10397,12 @@ $('pub-lista').addEventListener('click', async (e)=>{
   $('pub-clave').value = p.clavePedido || (PUB.cfg?.clave_es_codigo ? (p.codigoPrincipal || '') : '');
   $('pub-extra').value = '';
   const url = p.imagenVariante || p.imagenUrl;
-  PUB.fotoImg = url ? await pubImg(url) : null;
+  PUB.fotoImg = url ? pubRecortar(await pubImg(url), true) : null;
   PUB.foto2Img = null;
   try{
     const { data: ex } = await sb.from('producto_imagenes').select('url, orden').eq('producto_id', p.productoId).order('orden');
     const otra = (ex||[]).map(x=>x.url).find(u=>u && u !== url);
-    if(otra) PUB.foto2Img = await pubImg(otra);
+    if(otra) PUB.foto2Img = pubRecortar(await pubImg(otra), true);
   }catch(e){}
   $('pub-foto2-wrap').style.opacity = PUB.foto2Img ? '1' : '.5';
   pubRedibujar(); pubTextos();
@@ -10485,9 +10491,9 @@ function pubDibujarC(){
   const y0 = 300, y1 = FY - 10;
   if(dos){
     foto(PUB.fotoImg, 30, y0, 500, clave ? 400 : y1-y0);
-    foto(PUB.foto2Img, 550, y0-40, 500, y1-y0+40);
+    foto(PUB.foto2Img, 550, y0-(pubSelloOn()?5:40), 500, y1-y0+(pubSelloOn()?5:40));
   } else {
-    foto(PUB.fotoImg, clave ? 380 : 140, y0-30, clave ? 660 : 800, y1-y0+30);
+    foto(PUB.fotoImg, clave ? 380 : 140, y0-(pubSelloOn()?5:30), clave ? 660 : 800, y1-y0+(pubSelloOn()?5:30)); // con sello, la foto baja un poco para no chocar con él
   }
   if(mostrarPrecio){
     ctx.fillStyle = barra; ctx.textBaseline = 'middle'; ctx.font = `900 120px ${F}`;
