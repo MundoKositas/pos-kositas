@@ -2130,6 +2130,27 @@
     <div class="campo"><label>Subir / reemplazar imagen para productos sin foto</label><input type="file" id="empresa-sinimg-archivo" accept="image/*"></div>
     <div id="empresa-sinimg-estado"></div>
 
+    <h3 style="margin-bottom:4px;border-top:1px solid var(--borde);padding-top:14px;">Imágenes para publicar (Publicar)</h3>
+    <p class="nota">Se usan en las imágenes que genera la pestaña <b>Publicar</b>. Ambas son opcionales: si están vacías, simplemente no se usan.</p>
+    <p style="margin:10px 0 4px;"><b>Logotipo en blanco (sin relleno)</b></p>
+    <p class="nota">Letras e ícono en blanco con fondo transparente (PNG). Se coloca directo sobre la barra de color. Si no lo subes, se usa el logotipo normal dentro de una cápsula blanca.</p>
+    <div style="text-align:center;margin:10px 0;background:#555;border-radius:8px;padding:10px;">
+      <img id="empresa-lblanco-preview" alt="" style="display:none;max-height:90px;max-width:100%;object-fit:contain;">
+      <p class="nota" id="empresa-lblanco-vacio" style="color:#ddd;margin:0;">Todavía no se ha subido.</p>
+    </div>
+    <div class="campo"><label>Subir / reemplazar logotipo en blanco</label><input type="file" id="empresa-lblanco-archivo" accept="image/png"></div>
+    <button type="button" class="btn-secundario" id="empresa-lblanco-quitar">Quitar logotipo en blanco</button>
+    <div id="empresa-lblanco-estado"></div>
+    <p style="margin:16px 0 4px;"><b>Sello de campaña</b></p>
+    <p class="nota">Sello o insignia (por ejemplo “Tu vecino te lo lleva”). Aparece en las imágenes de Publicar y se puede apagar en cada imagen con la casilla del sello.</p>
+    <div style="text-align:center;margin:10px 0;">
+      <img id="empresa-sello-preview" alt="" style="display:none;max-height:140px;max-width:100%;object-fit:contain;">
+      <p class="nota" id="empresa-sello-vacio">Todavía no se ha subido.</p>
+    </div>
+    <div class="campo"><label>Subir / reemplazar sello</label><input type="file" id="empresa-sello-archivo" accept="image/png"></div>
+    <button type="button" class="btn-secundario" id="empresa-sello-quitar">Quitar sello</button>
+    <div id="empresa-sello-estado"></div>
+
     <h3 style="margin-bottom:4px;border-top:1px solid var(--borde);padding-top:14px;">Catálogo de Facebook e Instagram</h3>
     <p class="nota">Genera cada día la lista de productos para la tienda de Facebook (Commerce Manager). Entran los productos activos en el catálogo en línea, con foto y con la existencia mínima que indiques. Es opcional: tú decides si lo usas.</p>
     <div class="campo"><label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="fb-activo" style="width:auto;"> Publicar mi catálogo para Facebook e Instagram</label></div>
@@ -2335,7 +2356,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.45.017';
+const APP_VERSION = '1.45.018';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -2779,6 +2800,8 @@ $('btn-config-empresa').addEventListener('click', ()=>{
     $('empresa-sinimg-vacio').style.display = 'block';
   }
   $('empresa-sinimg-archivo').value = '';
+  pubConfigMostrar('lblanco', state.logoBlanco); pubConfigMostrar('sello', state.selloUrl);
+  $('empresa-lblanco-estado').innerHTML = ''; $('empresa-sello-estado').innerHTML = '';
   cargarFacebookConfig();
   $('empresa-desglosar-impuestos').checked = state.desglosarImpuestos;
   $('empresa-desglosar-impuestos-estado').innerHTML = '';
@@ -2959,6 +2982,54 @@ $('empresa-sinimg-archivo').addEventListener('change', async (e)=>{
   }
 });
 
+// ---------- LOGO EN BLANCO Y SELLO PARA PUBLICAR (empresas.logo_blanco_url / sello_url) ----------
+function pubConfigMostrar(clave, url){
+  const im = $('empresa-'+clave+'-preview'), vac = $('empresa-'+clave+'-vacio');
+  if(url){ im.src = url; im.style.display = 'block'; vac.style.display = 'none'; }
+  else { im.style.display = 'none'; vac.style.display = 'block'; }
+}
+// Reduce la imagen (conserva transparencia) para que no pese de más
+function pubReducirPng(archivo, maxDim){
+  return new Promise((res, rej)=>{
+    const fr = new FileReader(); fr.onerror = ()=>rej(new Error('No se pudo leer el archivo.'));
+    fr.onload = ()=>{ const im = new Image(); im.onerror = ()=>rej(new Error('El archivo no es una imagen válida.'));
+      im.onload = ()=>{ const r = Math.min(1, maxDim/Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement('canvas');
+        c.width = Math.round(im.naturalWidth*r); c.height = Math.round(im.naturalHeight*r); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        c.toBlob(b=>b ? res(b) : rej(new Error('No se pudo convertir la imagen.')), 'image/png'); };
+      im.src = fr.result; };
+    fr.readAsDataURL(archivo);
+  });
+}
+function pubConfigImagen(clave, archivoNombre, columna, claveState, maxDim){
+  $('empresa-'+clave+'-archivo').addEventListener('change', async (e)=>{
+    const archivo = e.target.files[0]; if(!archivo) return;
+    $('empresa-'+clave+'-estado').innerHTML = '<p class="nota">Subiendo imagen…</p>';
+    try{
+      const png = await pubReducirPng(archivo, maxDim);
+      const ruta = state.empresaId + '/' + archivoNombre;
+      const { error: e1 } = await sb.storage.from('empresa').upload(ruta, png, { upsert: true, contentType: 'image/png' });
+      if(e1) throw e1;
+      const { data: pub } = sb.storage.from('empresa').getPublicUrl(ruta);
+      const url = `${pub.publicUrl}?v=${Date.now()}`;
+      const { error: e2 } = await sb.from('empresas').update({ [columna]: url }).eq('id', state.empresaId);
+      if(e2) throw e2;
+      state[claveState] = url; pubConfigMostrar(clave, url);
+      PUB.listo = false; // fuerza releer en Publicar
+      $('empresa-'+clave+'-estado').innerHTML = '<p class="nota">Imagen actualizada — ya se usa en Publicar.</p>';
+    } catch(err){ $('empresa-'+clave+'-estado').innerHTML = `<div class="msg-error">${err.message || 'No se pudo subir la imagen.'}</div>`; }
+    e.target.value = '';
+  });
+  $('empresa-'+clave+'-quitar').addEventListener('click', async ()=>{
+    if(!confirm('¿Quitar esta imagen? Dejará de usarse en las imágenes de Publicar.')) return;
+    const { error } = await sb.from('empresas').update({ [columna]: '' }).eq('id', state.empresaId);
+    if(error){ $('empresa-'+clave+'-estado').innerHTML = `<div class="msg-error">${error.message}</div>`; return; }
+    state[claveState] = ''; pubConfigMostrar(clave, ''); PUB.listo = false;
+    $('empresa-'+clave+'-estado').innerHTML = '<p class="nota">Imagen quitada.</p>';
+  });
+}
+pubConfigImagen('lblanco', 'logo-blanco.png', 'logo_blanco_url', 'logoBlanco', 700);
+pubConfigImagen('sello', 'sello.png', 'sello_url', 'selloUrl', 500);
+
 const ROLES_PERMITIDOS = ['Super Admin', 'Admin de Empresa', 'Gerente', 'Almacenista', 'Comprador'];
 
 async function iniciarSesionApp(){
@@ -3014,6 +3085,7 @@ async function iniciarSesionApp(){
   state.empresaRegimenFiscal = empresa.regimen_fiscal_sat || '';
   state.logoUrl = empresa.logo_url || '';
   state.logoSinImagen = empresa.logo_sin_imagen_url || '';
+  state.logoBlanco = empresa.logo_blanco_url; state.selloUrl = empresa.sello_url; // null = nunca configurado, '' = quitado
   state.desglosarImpuestos = empresa.desglosar_impuestos_ticket !== false;
   state.textoPagare = empresa.texto_pagare || '';
 
@@ -10258,8 +10330,8 @@ async function pubCargarBase(){
   const logo = state.logoUrl || m?.logo_url || '';
   PUB.logoImg = null;
   if(logo){ PUB.logoImg = pubRecortar(await pubImg(logo)); }
-  PUB.logoBlanco = null; { const lb = PUB_LOGOS_BLANCO[state.empresaId] || m?.logo_blanco_url || ''; if(lb) PUB.logoBlanco = await pubImg(lb); }
-  PUB.selloImg = null; { const su = PUB_SELLOS[state.empresaId] || m?.sello_url || ''; if(su) PUB.selloImg = await pubImg(su); }
+  PUB.logoBlanco = null; { const lb = state.logoBlanco != null ? state.logoBlanco : (PUB_LOGOS_BLANCO[state.empresaId] || ''); if(lb) PUB.logoBlanco = await pubImg(lb); }
+  PUB.selloImg = null; { const su = state.selloUrl != null ? state.selloUrl : (PUB_SELLOS[state.empresaId] || ''); if(su) PUB.selloImg = await pubImg(su); }
   $('pub-sello-wrap').style.display = PUB.selloImg ? '' : 'none';
   $('pub-lista-precio').innerHTML = (state.listasPrecio||[]).filter(l=>l.activo!==false).map(l=>`<option value="${l.id}">${rpEsc(l.nombre)}</option>`).join('');
   const pub = (state.listasPrecio||[]).find(l=>/blico/i.test(l.nombre)); if(pub) $('pub-lista-precio').value = pub.id;
@@ -10385,7 +10457,9 @@ function pubDibujarC(){
   // encabezado: título y subtítulo
   ctx.fillStyle = barra; ctx.fillRect(0,0,W,HH);
   ctx.fillStyle = txtBarra; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const sub = $('pub-sub').value.trim();
+  // subtítulo: quita puntos suspensivos que vengan cortados de origen y deja un solo "…" limpio al final de una palabra
+  let sub = $('pub-sub').value.trim().replace(/\s*(\.{2,}|…)\s*$/,'');
+  if(sub && sub !== $('pub-sub').value.trim()) sub = sub.replace(/[,;:\s]+$/,'') + '…';
   const tit = $('pub-titulo').value || p.nombre;
   // Título: primero intenta en 1 línea (grande); si no cabe, lo parte en 2 líneas y reduce la letra hasta que quepa completo
   let at = null;
@@ -10438,7 +10512,7 @@ function pubDibujarC(){
   const env = Number(PUB.cfg?.envio_base);
   const extra = $('pub-extra').value.trim();
   ctx.font = `700 27px ${F}`;
-  ctx.fillText(`Servicio a domicilio en la ciudad de Durango${env ? ' +'+pubDinero(env)+' por pedido' : ''}${extra ? ' · '+extra : ''}`, W/2, FY+138);
+  ctx.fillText(`Servicio a domicilio en Durango${env ? ' desde '+pubDinero(env)+' por pedido' : ''}${extra ? ' · '+extra : ''}`, W/2, FY+138);
   { const av = pubAjustarTexto(ctx, pubVigenciaTxt(), 1010, 27, 16, 1, F); ctx.font = `800 ${av.t}px ${F}`; ctx.fillText(av.lin[0], W/2, FY+170); }
   ctx.font = `500 15px ${F}`;
   ctx.fillText('Imágenes y colores ilustrativos.', W/2, FY+198);
