@@ -2335,7 +2335,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.45.016';
+const APP_VERSION = '1.45.017';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -10503,7 +10503,8 @@ function pubRedibujar(){
   };
   if(!usaB){ // modelo A, o B sin características (foto grande)
     if(modelo==='B'){ aviso.style.display = ''; aviso.textContent = 'Sin características: se usa el diseño de foto grande. Escríbelas arriba (una por renglón) para ver la lista.'; }
-    foto(40, HH+20, W-80, bodyH-40);
+    // la foto se centra en el espacio libre a la izquierda de la columna del precio y el sello
+    if(mostrarPrecio || pubSelloOn()) foto(30, HH+20, 770, bodyH-40); else foto(40, HH+20, W-80, bodyH-40);
     if(mostrarPrecio) etiquetaPrecio(W-150, FY-150, 115);
     pubSello(ctx, W-150, mostrarPrecio ? FY-150-115-128 : FY-150, 240); // arriba del precio (derecha)
   } else {
