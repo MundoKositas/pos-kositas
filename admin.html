@@ -2356,7 +2356,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.45.020';
+const APP_VERSION = '1.45.021';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -3357,7 +3357,7 @@ async function coSucursalCargar(){
   const f = coSucFilas();
   $('co-suc-tabla').innerHTML = '<table><thead><tr><th>Fecha</th><th>Estado</th>' + f.encabezados.slice(1).map(h=>`<th class="num">${emEsc(h)}</th>`).join('') + '<th></th></tr></thead><tbody>'
     + dias.map((d,i)=>`<tr style="background:#f6f8fb;"><td><b>${emEsc(d.fecha)}</b></td><td>${coEstadoTag(d.estado, d.diferencia, d.resuelta_en)}</td>${f.cuerpo[i].slice(1).map((v,j)=>`<td class="num"><b>${f.formatos[j+1](v)}</b></td>`).join('')}<td><button type="button" class="btn-gris" data-co-det="${d.cierre_id}">Detalle</button></td></tr>`
-        + coCajasDelDia(d.fecha).map(c=>{ const x = coFilaCaja(c, formas); return `<tr><td style="padding-left:22px;">↳ ${emEsc(x[0])}</td><td>${c.estado==='cerrada' ? '<span class="tag tag-ok">Cerrada</span>' : '<span class="tag tag-bajo">Abierta</span>'}</td>${x.slice(2).map((v,j)=>`<td class="num">${f.formatos[j+2](v)}</td>`).join('')}<td></td></tr>`; }).join('')).join('')
+        + coCajasDelDia(d.fecha).map(c=>{ const x = coFilaCaja(c, formas); return `<tr><td style="padding-left:22px;">↳ ${emEsc(x[0])}</td><td>${c.estado==='cerrada' ? '<span class="tag tag-ok">Cerrada</span>' : '<span class="tag tag-bajo">Abierta</span>'}</td><td class="num">1</td>${x.slice(2).map((v,j)=>`<td class="num">${f.formatos[j+2](v)}</td>`).join('')}<td></td></tr>`; }).join('')).join('')
     + `<tr style="font-weight:700;background:#eef1f5;"><td>TOTAL</td><td></td>${f.total.slice(1).map((v,j)=>`<td class="num">${f.formatos[j+1](v)}</td>`).join('')}<td></td></tr></tbody></table>`;
   document.querySelectorAll('[data-co-det]').forEach(b=>b.addEventListener('click', ()=>coAbrirCierre(b.dataset.coDet)));
 }
