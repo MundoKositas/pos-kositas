@@ -2356,7 +2356,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.45.021';
+const APP_VERSION = '1.45.023';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -2837,6 +2837,8 @@ $('empresa-datos-generales-guardar').addEventListener('click', async ()=>{
   state.empresaUrlCatalogo = $('empresa-url-catalogo').value.trim();
   state.empresaRegimenFiscal = $('empresa-regimen-fiscal').value.trim();
   $('hdr-empresa').textContent = state.empresaNombre;
+  PUB.listo = false; // el teléfono se sincroniza con Reparto → Datos del servicio; Publicar lo relee
+  { const d = $('empresa-telefono').value.replace(/\D/g,''); if(d.length >= 10 && $('rp-cfg-telefono')) $('rp-cfg-telefono').value = d; }
   $('empresa-datos-generales-estado').innerHTML = '<p class="nota">Guardado.</p>';
 });
 
@@ -10831,6 +10833,8 @@ $('rp-cfg-guardar').addEventListener('click', async ()=>{
     envio_base: Number($('rp-cfg-envio').value) || 0, datos_bancarios: $('rp-cfg-banco').value.trim(), actualizado_en: new Date().toISOString() };
   const { error } = await sb.from('config_reparto').upsert(fila, { onConflict: 'empresa_id' });
   $('rp-cfg-error').innerHTML = error ? `<div class="msg-error">${rpEsc(error.message)}</div>` : '<div class="msg-ok">Guardado.</div>';
+  if(!error) PUB.listo = false; // Publicar relee teléfono, dirección y enlace de WhatsApp en la siguiente imagen
+  if(!error){ const d = String(fila.telefono||''); if(d.length === 10){ state.empresaTelefono = `(${d.slice(0,3)}) ${d.slice(3,6)} ${d.slice(6,8)} ${d.slice(8)}`; if($('empresa-telefono')) $('empresa-telefono').value = state.empresaTelefono; } }
 });
 
 
