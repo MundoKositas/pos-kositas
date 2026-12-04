@@ -2374,7 +2374,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.46.001';
+const APP_VERSION = '1.46.002';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -5668,13 +5668,14 @@ function llenarSelectTallas(tallaActualId){
 function mtGrupos(){ return [...new Set((state.tallas||[]).map(t=>t.grupo))]; }
 function mtRender(){
   const base = state.mtBase, grupo = $('mt-grupo').value;
-  const usadas = new Set(state.productos.filter(x=>x.productoId===base.productoId && x.colorId===base.colorId && x.tallaId).map(x=>x.tallaId));
+  const mismas = state.productos.filter(x=>x.productoId===base.productoId && x.colorId===base.colorId && x.tallaId);
+  const usadas = new Map(mismas.map(x=>[x.tallaId, x]));
   $('mt-body').innerHTML = (state.tallas||[]).filter(t=>t.grupo===grupo).map(t=>{
-    const ya = usadas.has(t.id);
-    return `<tr><td><input type="checkbox" class="mt-chk" data-t="${t.id}" ${ya?'disabled':''} style="width:auto;"></td>
+    const v = usadas.get(t.id), ya = !!v;
+    return `<tr><td><input type="checkbox" class="mt-chk" data-t="${t.id}" ${ya?'checked':''} ${ya?'disabled':''} style="width:auto;"></td>
       <td>${t.nombre}${ya?' <span class="nota">· ya existe</span>':''}</td>
-      <td class="num"><input type="number" class="mt-cant" data-t="${t.id}" min="0" step="1" value="0" style="width:84px;" ${ya?'disabled':''}></td>
-      <td><input type="text" class="mt-cod" data-t="${t.id}" style="width:150px;" ${ya?'disabled':''}></td></tr>`;
+      <td class="num"><input type="number" class="mt-cant" data-t="${t.id}" min="0" step="1" value="${ya?Number(v.stock||0):0}" style="width:84px;" ${ya?'disabled':''}></td>
+      <td><input type="text" class="mt-cod" data-t="${t.id}" value="${ya?String(v.codigoPrincipal||'').replace(/"/g,'&quot;'):''}" style="width:150px;" ${ya?'disabled':''}></td></tr>`;
   }).join('') || '<tr><td colspan="4" class="nota">Este grupo no tiene tallas. Agrégalas en Catálogos base → Tallas.</td></tr>';
 }
 function abrirAgregarTallas(){
@@ -5693,7 +5694,7 @@ $('mt-grupo').addEventListener('change', mtRender);
 $('mt-cancelar').addEventListener('click', ()=> $('modal-tallas').classList.remove('activo'));
 $('mt-guardar').addEventListener('click', async ()=>{
   const base = state.mtBase; if(!base) return;
-  const tallas = Array.from(document.querySelectorAll('#mt-body .mt-chk:checked')).map(c=>{
+  const tallas = Array.from(document.querySelectorAll('#mt-body .mt-chk:checked:not(:disabled)')).map(c=>{
     const t = c.dataset.t;
     return { talla_id: t, cantidad_inicial: document.querySelector(`#mt-body .mt-cant[data-t="${t}"]`).value || '0', codigo: document.querySelector(`#mt-body .mt-cod[data-t="${t}"]`).value.trim() };
   });
