@@ -1339,7 +1339,7 @@
 </div>
 
 <!-- MODAL: catálogo simple (Marcas/Categorías/Líneas/Unidades/Impuestos/Formas de pago/Condiciones de pago — Ronda 30) -->
-<div class="modal-fondo" id="modal-tallas">
+<div class="modal-fondo" id="modal-tallas" style="z-index:130;">
   <div class="modal" style="max-width:660px;width:96vw;max-height:92vh;overflow:auto;">
     <h2 style="margin:0 0 4px;" id="mt-titulo">Agregar tallas</h2>
     <p class="nota" id="mt-nota" style="margin:0 0 10px;"></p>
@@ -2374,7 +2374,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.46.000';
+const APP_VERSION = '1.46.001';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -5495,6 +5495,15 @@ function actualizarTituloProducto(){
 $('prod-nombre').addEventListener('input', actualizarTituloProducto);
 $('prod-nombre-variante').addEventListener('change', actualizarTituloProducto);
 
+async function recargarCatLin(){
+  try{
+    const [{data: cats}, {data: lins}] = await Promise.all([
+      sb.from('categorias').select('*').eq('empresa_id', state.empresaId).order('nombre'),
+      sb.from('lineas_articulo').select('*').eq('activo', true).order('nombre'),
+    ]);
+    if(cats){ state.categorias = cats; const ids = new Set(cats.map(c=>c.id)); state.lineas = (lins||[]).filter(l=>ids.has(l.categoria_id)); }
+  }catch(e){}
+}
 function abrirProducto(varianteId){
   // Reset del flujo de "altas pendientes de XML" — solo se reactiva explícitamente desde
   // el handler de "xml-asociar-dar-alta", justo después de llamar a esta función. Cualquier otro camino que
@@ -5569,6 +5578,18 @@ function abrirProducto(varianteId){
     refrescarComboBuscable('prod-categoria');
     $('prod-categoria').dispatchEvent(new Event('change'));
   }
+  // Categorías/líneas creadas en Configuración mientras esta pantalla estaba abierta: se releen y se
+  // repintan los selects conservando lo elegido (antes había que refrescar la página).
+  recargarCatLin().then(()=>{
+    if(!$('modal-producto').classList.contains('activo')) return;
+    const cat0 = $('prod-categoria').value, lin0 = $('prod-linea').value;
+    llenarSelect('prod-categoria', state.categorias, c=>c.id, c=>c.nombre);
+    $('prod-categoria').value = cat0 || state.categorias[0]?.id || '';
+    refrescarComboBuscable('prod-categoria');
+    llenarSelect('prod-linea', state.lineas.filter(l=>l.categoria_id === $('prod-categoria').value), l=>l.id, l=>l.nombre);
+    $('prod-linea').value = lin0 || '';
+    refrescarComboBuscable('prod-linea');
+  });
 
   const impuestoIdsSeleccionados = new Set((p?.impuestos||[]).map(i=>i.impuestoId));
   $('prod-impuestos').innerHTML = state.impuestos.map(imp=>`
