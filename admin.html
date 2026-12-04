@@ -2374,7 +2374,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.46.002';
+const APP_VERSION = '1.46.003';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -5487,13 +5487,17 @@ function irAPanelDatos(){
 // productos seguidos (por ejemplo desde el flujo de XML), nunca se pierde de vista cuál se está
 // capturando (pedido de Adrián).
 function actualizarTituloProducto(){
-  const nombre = nombreConColor($('prod-nombre').value.trim(), nombreColorSeleccionado());
+  const _tl = $('prod-talla') && $('prod-talla').value ? $('prod-talla').options[$('prod-talla').selectedIndex].text : '';
+  const _cl = nombreColorSeleccionado();
+  const _ct = (_cl && !esVarianteUnica(_cl)) ? (_tl ? `${_cl} / ${_tl}` : _cl) : _tl;
+  const nombre = nombreConColor($('prod-nombre').value.trim(), _ct);
   const nuevoColor = !state.varianteEditId && state.productoEditId;
   const prefijo = nuevoColor ? 'Nuevo color' : (state.varianteEditId ? 'Editar producto' : 'Nuevo producto');
   $('producto-titulo').textContent = nombre ? `${prefijo} — ${nombre}` : prefijo;
 }
 $('prod-nombre').addEventListener('input', actualizarTituloProducto);
 $('prod-nombre-variante').addEventListener('change', actualizarTituloProducto);
+$('prod-talla').addEventListener('change', actualizarTituloProducto);
 
 async function recargarCatLin(){
   try{
