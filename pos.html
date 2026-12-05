@@ -533,9 +533,8 @@ body.rol-solo-cocina #btn-tickets-espera, body.rol-solo-cocina #btn-mesas-hdr, b
     <h2>🍳 Enviar a cocina</h2>
     <div id="vp-cm-mesa-txt" style="font-weight:800;font-size:1.4rem;margin-bottom:4px;"></div>
     <div id="vp-cm-lista" style="margin:6px 0 10px;"></div>
-    <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;"><input type="checkbox" id="vp-cm-imprimir" style="width:auto;"> Imprimir comanda</label>
     <div id="vp-cm-error"></div>
-    <div class="acciones"><button class="btn-gris" id="vp-cm-cancelar">Cancelar</button><button class="btn-primario" id="vp-cm-enviar">Enviar e imprimir</button></div>
+    <div class="acciones"><button class="btn-gris" id="vp-cm-cancelar">Cancelar</button><button class="btn-secundario" id="vp-cm-enviar-imp">🖨 Enviar e imprimir</button><button class="btn-primario" id="vp-cm-enviar">Enviar a cocina</button></div>
   </div>
 </div>
 <div class="modal-fondo" id="modal-vp-mesas">
@@ -974,7 +973,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.15.004';
+const APP_VERSION = '1.15.006';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -4315,18 +4314,15 @@ function vpAbrirComanda(){
   const pend = vpComandaPendiente();
   $('vp-cm-mesa-txt').textContent = restEtMesa(restMesa());
   $('vp-cm-lista').innerHTML = pend.map(l=>`<div style="padding:4px 0;border-bottom:1px solid #eee;"><strong>${+(Number(l.cantidad) - Number(l.enviado||0)).toFixed(3)} ×</strong> ${domEsc(l.nombre)}${l.nota ? `<div class="nota-lin-txt">📝 ${domEsc(l.nota)}</div>` : ''}</div>`).join('');
-  try{ $('vp-cm-imprimir').checked = localStorage.getItem('pos_comanda_imprime') !== '0'; }catch(e){ $('vp-cm-imprimir').checked = true; }
   $('modal-vp-comanda').classList.add('activo');
 }
-async function vpEnviarComanda(){
+async function vpEnviarComanda(imprimir){
   const pend = vpComandaPendiente(); if(!pend.length){ $('modal-vp-comanda').classList.remove('activo'); return; }
   const mesa = restMesa();
   const items = pend.map(l=>({ nombre: l.nombre, cantidad: +(Number(l.cantidad) - Number(l.enviado||0)).toFixed(3), nota: l.nota || null }));
-  const imprimir = $('vp-cm-imprimir').checked;
-  try{ localStorage.setItem('pos_comanda_imprime', imprimir ? '1' : '0'); }catch(e){}
-  $('vp-cm-enviar').disabled = true;
+  $('vp-cm-enviar').disabled = true; $('vp-cm-enviar-imp').disabled = true;
   const { error } = await sb.from('comandas').insert({ empresa_id: state.empresaId, sucursal_id: state.sucursalId, mesa, usuario_id: state.usuario.id, usuario_nombre: state.usuario.nombre, items });
-  $('vp-cm-enviar').disabled = false;
+  $('vp-cm-enviar').disabled = false; $('vp-cm-enviar-imp').disabled = false;
   if(error){ $('vp-cm-error').innerHTML = `<div class="msg-error">No se pudo enviar a cocina: ${mensajeErrorAmigable(error)}</div>`; return; }
   if(imprimir) vpImprimirHtml(restHtmlComanda(mesa, items, new Date().toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit' }), state.usuario.nombre));
   pend.forEach(l=>{ l.enviado = Number(l.cantidad); });
@@ -4369,7 +4365,8 @@ async function restRetenerAuto(mesa){
   }
 }
 $('btn-comanda').addEventListener('click', vpAbrirComanda);
-$('vp-cm-enviar').addEventListener('click', vpEnviarComanda);
+$('vp-cm-enviar').addEventListener('click', ()=> vpEnviarComanda(false));
+$('vp-cm-enviar-imp').addEventListener('click', ()=> vpEnviarComanda(true));
 $('vp-cm-cancelar').addEventListener('click', ()=> $('modal-vp-comanda').classList.remove('activo'));
 
 // --- Pantalla de cocina ---
@@ -4384,9 +4381,13 @@ function restPintarCocina(){
   const pend = state.rest.comandas.filter(c=>c.estado === 'pendiente');
   const g = $('cocina-grid');
   if(!pend.length){ g.innerHTML = '<p class="nota" style="grid-column:1/-1;text-align:center;padding:30px 0;">Sin pedidos pendientes. 👍</p>'; return; }
+  const nomAg = vpAgrupar().filter(x=>state.rest.agotados.has(x.id)).map(x=>String(x.nombre).toLowerCase());
+  const esAg = i=>{ const n = String(i.nombre || '').toLowerCase(); return nomAg.some(a=>n === a || n.startsWith(a + ' ')); };
   g.innerHTML = pend.map(c=>{
     const m = restMin(c);
+    const conAg = (c.items || []).filter(esAg);
     return `<div class="ck-card ${m >= 10 ? 'urg' : ''}" data-id="${c.id}">
+      ${conAg.length ? `<div style="background:#b91c1c;color:#fff;border-radius:6px;padding:4px 8px;font-weight:800;margin-bottom:4px;">⚠ Incluye producto AGOTADO: ${conAg.map(i=>domEsc(i.nombre)).join(', ')} — avisa al mesero</div>` : ''}
       <div class="ck-head"><span class="ck-mesa">${domEsc(restEtMesa(c.mesa))}${restBadgePagado(c)}</span><span class="ck-min">hace ${m} min</span></div>
       <div class="nota" style="margin:0 0 4px;">${domEsc(c.usuario_nombre || '')}</div>
       ${(c.items || []).map(i=>`<div class="ck-it"><b>${+Number(i.cantidad).toFixed(3)} ×</b> ${domEsc(i.nombre)}${i.nota ? `<div class="ck-nt">📝 ${domEsc(i.nota)}</div>` : ''}</div>`).join('')}
