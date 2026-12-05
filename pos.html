@@ -179,6 +179,21 @@
   .vp-barra-mov button.vp-bm-cobrar{background:var(--verde);color:#fff;}
 }
 .vp-oculto{display:none !important;}
+.mesa-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;}
+.mesa-t{border-radius:12px;padding:10px 6px;text-align:center;border:2px solid;cursor:pointer;min-height:104px;font:inherit;display:flex;flex-direction:column;justify-content:center;gap:2px;}
+.mesa-t .mn{font-size:1.9rem;font-weight:800;line-height:1;} .mesa-t .ms{font-size:.8rem;font-weight:700;} .mesa-t .mt{font-size:1rem;font-weight:800;}
+.mesa-libre{background:#f0fdf4;border-color:#86efac;color:#166534;}
+.mesa-ocupada{background:#fff7ed;border-color:#fb923c;color:#9a3412;}
+.mesa-dis{opacity:.4;cursor:not-allowed;}
+.ck-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;}
+.ck-card{border:2px solid #cfd8d2;border-radius:12px;padding:10px;background:#fff;touch-action:pan-y;user-select:none;-webkit-user-select:none;}
+.ck-card.urg{border-color:#dc2626;background:#fef2f2;}
+.ck-head{display:flex;justify-content:space-between;align-items:baseline;gap:6px;}
+.ck-mesa{font-size:1.6rem;font-weight:800;} .ck-min{font-size:.85rem;font-weight:700;color:#5b665f;}
+.ck-it{padding:5px 0;border-bottom:1px dashed #ddd;font-size:1.1rem;} .ck-nt{color:#92400e;font-weight:700;font-size:.92rem;}
+.ck-acc{display:flex;gap:8px;margin-top:8px;} .ck-acc button{flex:1;min-height:46px;font-weight:700;}
+#vp-alerta-cocina{position:fixed;top:0;left:0;right:0;z-index:400;background:#16a34a;color:#fff;padding:12px 16px;display:none;align-items:center;gap:10px;font-weight:700;font-size:1.05rem;box-shadow:0 3px 12px rgba(0,0,0,.3);}
+#btn-entregas.pulso{background:#16a34a;color:#fff;border-color:#16a34a;}
 .nota-lin-txt{font-size:.8rem;color:#92400e;font-weight:700;margin-top:2px;}
 .vp-pz-modo{display:flex;gap:6px;margin-bottom:8px;}
 .vp-pz-modo button{flex:1;font:inherit;font-weight:700;min-height:40px;border-radius:9px;border:1px solid #cfd8d2;background:#f4f6f5;cursor:pointer;}
@@ -214,6 +229,9 @@
     <button class="btn-secundario" id="btn-reportes">Reportes</button>
     <button class="btn-secundario" id="btn-ventas-dia">Ventas del día</button>
     <button class="btn-secundario" id="btn-tickets-espera">🕓 Tickets en espera</button>
+    <button class="btn-secundario" id="btn-mesas-hdr" style="display:none;">🍽 Mesas</button>
+    <button class="btn-secundario" id="btn-cocina" style="display:none;">👨‍🍳 Cocina</button>
+    <button class="btn-secundario" id="btn-entregas" style="display:none;">🛎 Entregas</button>
     <button class="btn-gris" id="btn-mi-pin" style="display:none;">PIN de supervisor</button>
     <button class="btn-gris" id="btn-cambiar-pass">Cambiar contraseña</button>
     <button class="btn-peligro" id="btn-cerrar-caja">Cerrar caja</button>
@@ -304,9 +322,11 @@
         <div id="carrito-acciones" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;flex:0 0 auto;">
           <button class="btn-secundario" id="btn-domicilio" style="flex:1 1 220px;">🛵 Venta a domicilio</button>
           <button class="btn-secundario" id="btn-por-resolver" style="flex:1 1 180px;">📋 Pedidos por resolver <span id="por-resolver-n" style="display:none;background:#dc2626;color:#fff;border-radius:10px;padding:0 7px;font-size:.78rem;margin-left:4px;"></span></button>
-          <input type="text" id="espera-nota" placeholder="Mesa o nombre (opcional)" style="flex:2 1 220px;">
+          <input type="text" id="espera-nota" placeholder="Nota del ticket en espera (opcional)" style="flex:2 1 220px;">
+          <button class="btn-secundario" id="btn-mesa-actual" style="display:none;flex:2 1 220px;">🪑 Elegir mesa</button>
           <button class="btn-secundario" id="btn-poner-en-espera" style="flex:1 1 200px;">🕓 Poner en espera</button>
-          <button class="btn-secundario" id="btn-comanda" style="flex:1 1 100%;">🍳 Enviar a cocina</button>
+          <button class="btn-secundario" id="btn-comanda" style="display:none;flex:1 1 48%;">🍳 Enviar a cocina</button>
+          <button class="btn-secundario" id="btn-mesas" style="display:none;flex:1 1 48%;">🍽 Mesas</button>
         </div>
       </div>
     </div>
@@ -497,11 +517,35 @@
 <div class="modal-fondo" id="modal-vp-comanda">
   <div class="modal" style="max-width:460px;">
     <h2>🍳 Enviar a cocina</h2>
-    <div class="campo"><label>Mesa o nombre</label><input type="text" id="vp-cm-mesa" maxlength="40" placeholder="Ej. Mesa 4, Juan…"></div>
+    <div id="vp-cm-mesa-txt" style="font-weight:800;font-size:1.4rem;margin-bottom:4px;"></div>
     <div id="vp-cm-lista" style="margin:6px 0 10px;"></div>
+    <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;"><input type="checkbox" id="vp-cm-imprimir" style="width:auto;"> Imprimir comanda</label>
+    <div id="vp-cm-error"></div>
     <div class="acciones"><button class="btn-gris" id="vp-cm-cancelar">Cancelar</button><button class="btn-primario" id="vp-cm-enviar">Enviar e imprimir</button></div>
   </div>
 </div>
+<div class="modal-fondo" id="modal-vp-mesas">
+  <div class="modal" style="max-width:980px;max-height:92vh;overflow:auto;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h2 id="mesas-titulo" style="margin:0;">🍽 Mesas</h2><button class="btn-gris" id="mesas-salir">Salir</button></div>
+    <p class="nota" id="mesas-ayuda" style="margin:6px 0 10px;"></p>
+    <div id="mesas-grid" class="mesa-grid"></div>
+    <div id="mesas-error"></div>
+  </div>
+</div>
+<div class="modal-fondo" id="modal-vp-cocina">
+  <div class="modal" style="max-width:1100px;max-height:94vh;overflow:auto;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h2 style="margin:0;">👨‍🍳 Cocina — pedidos pendientes</h2><button class="btn-gris" id="cocina-salir">Salir</button></div>
+    <p class="nota" style="margin:6px 0 10px;">Desliza un pedido hacia la derecha o toca “Liberar” cuando esté listo.</p>
+    <div id="cocina-grid" class="ck-grid"></div>
+  </div>
+</div>
+<div class="modal-fondo" id="modal-vp-entregas">
+  <div class="modal" style="max-width:560px;max-height:92vh;overflow:auto;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h2 style="margin:0;">🛎 Mis pedidos por entregar</h2><button class="btn-gris" id="entregas-salir">Salir</button></div>
+    <div id="entregas-lista" style="margin-top:10px;"></div>
+  </div>
+</div>
+<div id="vp-alerta-cocina"><span id="vp-alerta-txt" style="flex:1;"></span><button type="button" id="vp-alerta-ver" class="btn-secundario" style="background:#fff;">Ver</button><button type="button" id="vp-alerta-x" class="btn-gris">✕</button></div>
 <div class="modal-fondo" id="modal-vp-nota">
   <div class="modal" style="max-width:440px;">
     <h2 id="vp-nt-titulo">Nota del artículo</h2>
@@ -902,7 +946,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.13.000';
+const APP_VERSION = '1.14.000';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -1866,6 +1910,7 @@ async function iniciarSesionApp(){
   state.desglosarImpuestos = empresa.desglosar_impuestos_ticket !== false;
   state.posModo = empresa.pos_modo === 'visual' ? 'visual' : 'teclado';
   state.posModoEmpresa = state.posModo;
+  state.esRestaurante = !!empresa.es_restaurante; state.numMesas = Number(empresa.num_mesas) || 0;
   try{ if(state.posModo === 'visual' && localStorage.getItem('pos_vista_equipo') === 'teclado') state.posModo = 'teclado'; }catch(e){}
   state.logoUrl = empresa.logo_url || '';
   state.textoPagare = empresa.texto_pagare || '';
@@ -2012,6 +2057,7 @@ async function entrarAlPOS(){
   restaurarVentaPendienteSiExiste();
   mostrarPantalla('pantalla-pos');
   $('buscar-input').focus();
+  restAplicarModo();
   suscribirStockEnVivo();
   suscribirCambiosCatalogoEnVivo();
   if(!state.modoSinConexion){
@@ -3989,17 +4035,126 @@ function vpQuitarUno(v){
   if(l.cantidad <= 0.0005) state.carrito.splice(i, 1);
   renderCarrito();
 }
-// ---- Fase 3: comanda a cocina (sobre los tickets en espera = mesas o cuentas abiertas) ----
-function vpComandaPendiente(){ return state.carrito.filter(l=>!l.esEnvio && (Number(l.cantidad) - Number(l.enviado||0)) > 0.0005); }
-function vpAbrirComanda(){
-  const pend = vpComandaPendiente();
-  $('cobro-error').innerHTML = '';
-  if(!pend.length){ $('cobro-error').innerHTML = '<div class="msg-error">No hay artículos nuevos por enviar a cocina.</div>'; return; }
-  $('vp-cm-mesa').value = $('espera-nota').value.trim();
-  $('vp-cm-lista').innerHTML = pend.map(l=>`<div style="padding:4px 0;border-bottom:1px solid #eee;"><strong>${+(Number(l.cantidad) - Number(l.enviado||0)).toFixed(3)} ×</strong> ${domEsc(l.nombre)}${l.nota ? `<div class="nota-lin-txt">📝 ${domEsc(l.nota)}</div>` : ''}</div>`).join('');
-  $('modal-vp-comanda').classList.add('activo');
-  setTimeout(()=> $('vp-cm-mesa').focus(), 50);
+// ---- Fase 3: RESTAURANTE — mesas, comandas a cocina, pantalla de cocina y avisos al mesero ----
+state.rest = { comandas: [], tickets: [], visto: new Set(), init: false, timer: null, canal: null, pick: null };
+function restActivo(){ return !!state.esRestaurante && state.numMesas > 0; }
+function restMesa(){ return $('espera-nota').value.trim(); }
+function restSetMesa(n){ $('espera-nota').value = String(n); restPintarMesaActual(); }
+function restPintarMesaActual(){ const b = $('btn-mesa-actual'); if(b) b.textContent = restMesa() ? `🪑 Mesa ${restMesa()} (cambiar)` : '🪑 Elegir mesa'; }
+function restAplicarModo(){
+  const on = restActivo();
+  ['btn-comanda','btn-mesas','btn-mesa-actual','btn-mesas-hdr','btn-cocina','btn-entregas'].forEach(id=>{ const b = $(id); if(b) b.style.display = on ? '' : 'none'; });
+  $('espera-nota').style.display = on ? 'none' : '';
+  if(!on) return;
+  restPintarMesaActual();
+  if(!state.rest.timer){
+    state.rest.timer = setInterval(restCargar, 12000);
+    try{
+      state.rest.canal = sb.channel('comandas-' + state.sucursalId)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'comandas', filter: `sucursal_id=eq.${state.sucursalId}` }, ()=> restCargar())
+        .subscribe();
+    }catch(e){ console.error('Comandas en vivo:', e); }
+  }
+  restCargar();
+  try{ if(new URLSearchParams(location.search).get('vista') === 'cocina') restAbrirCocina(); }catch(e){}
 }
+function restBeep(){
+  try{
+    const C = window.AudioContext || window.webkitAudioContext; if(!C) return;
+    const ctx = new C(), t = ctx.currentTime;
+    [880, 1175].forEach((f,i)=>{ const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.25, t + i*0.22); g.gain.exponentialRampToValueAtTime(0.001, t + i*0.22 + 0.2); o.start(t + i*0.22); o.stop(t + i*0.22 + 0.21); });
+  }catch(e){}
+}
+const restMin = c => Math.max(0, Math.floor((Date.now() - new Date(c.creado_en).getTime()) / 60000));
+const restMias = ()=> state.rest.comandas.filter(c=>c.usuario_id === (state.usuario && state.usuario.id));
+async function restCargar(){
+  if(!restActivo() || !state.usuario || state.modoSinConexion) return;
+  const { data, error } = await sb.from('comandas').select('*').eq('sucursal_id', state.sucursalId).in('estado', ['pendiente','lista']).order('creado_en', { ascending: true });
+  if(error){ console.error('Comandas:', error); return; }
+  const previas = state.rest.comandas;
+  state.rest.comandas = data || [];
+  const nuevasLista = restMias().filter(c=>c.estado === 'lista' && !state.rest.visto.has(c.id));
+  nuevasLista.forEach(c=> state.rest.visto.add(c.id));
+  if(state.rest.init && nuevasLista.length) restAlerta(nuevasLista);
+  const nuevasPend = state.rest.comandas.filter(c=>c.estado === 'pendiente' && !previas.some(p=>p.id === c.id));
+  if(state.rest.init && nuevasPend.length && $('modal-vp-cocina').classList.contains('activo')) restBeep();
+  state.rest.init = true;
+  restPintarContadores();
+  if($('modal-vp-cocina').classList.contains('activo')) restPintarCocina();
+  if($('modal-vp-entregas').classList.contains('activo')) restPintarEntregas();
+  if($('modal-vp-mesas').classList.contains('activo')) restPintarMesas();
+}
+function restPintarContadores(){
+  const pend = state.rest.comandas.filter(c=>c.estado === 'pendiente').length, mias = restMias().filter(c=>c.estado === 'lista').length;
+  $('btn-cocina').textContent = pend ? `👨‍🍳 Cocina (${pend})` : '👨‍🍳 Cocina';
+  $('btn-entregas').textContent = mias ? `🛎 Entregas (${mias})` : '🛎 Entregas';
+  $('btn-entregas').classList.toggle('pulso', mias > 0);
+}
+function restAlerta(lista){
+  const mesas = lista.map(c=>'Mesa ' + (c.mesa || '—')).join(', ');
+  $('vp-alerta-txt').textContent = `🍳 Cocina liberó: ${mesas} — llévalo a la mesa`;
+  $('vp-alerta-cocina').style.display = 'flex';
+  restBeep();
+}
+$('vp-alerta-x').addEventListener('click', ()=>{ $('vp-alerta-cocina').style.display = 'none'; });
+$('vp-alerta-ver').addEventListener('click', ()=>{ $('vp-alerta-cocina').style.display = 'none'; restAbrirEntregas(); });
+
+// --- Mesas ---
+async function restAbrirMesas(pick){
+  state.rest.pick = pick || null;
+  $('mesas-error').innerHTML = '';
+  $('mesas-titulo').textContent = pick ? '🪑 Elige la mesa' : '🍽 Mesas';
+  $('mesas-ayuda').textContent = pick ? 'Toca el número de una mesa libre.' : 'Naranja = mesa con cuenta. Verde = libre. Toca una mesa con cuenta para retomarla, o una libre para empezar un pedido.';
+  $('modal-vp-mesas').classList.add('activo');
+  const [t] = await Promise.all([ cargarTicketsEspera(), restCargar() ]);
+  state.rest.tickets = t || [];
+  restPintarMesas();
+}
+function restPintarMesas(){
+  const g = $('mesas-grid'); if(!g) return;
+  const actual = restMesa(), hayCarrito = state.carrito.length > 0, pick = !!state.rest.pick;
+  let html = '';
+  for(let n = 1; n <= state.numMesas; n++){
+    const k = String(n);
+    const ticket = state.rest.tickets.find(t=>String(t.nota || '').trim() === k);
+    const coms = state.rest.comandas.filter(c=>c.mesa === k);
+    const enPantalla = hayCarrito && actual === k;
+    const ocupada = !!ticket || coms.length > 0 || enPantalla;
+    const estado = coms.some(c=>c.estado === 'pendiente') ? '🍳 En cocina' : coms.some(c=>c.estado === 'lista') ? '✅ Lista: llevar' : (ocupada ? '🍽 Abierta' : 'Libre');
+    const total = ticket ? (ticket.carrito && ticket.carrito.total != null ? money(ticket.carrito.total) : '') : (enPantalla ? money(calcularTotales().total) : '');
+    const bloquea = pick && !!ticket && !enPantalla;
+    html += `<button type="button" class="mesa-t ${ocupada ? 'mesa-ocupada' : 'mesa-libre'} ${bloquea ? 'mesa-dis' : ''}" data-m="${k}" ${bloquea ? 'aria-disabled="true"' : ''}>
+      <span class="mn">${k}</span><span class="ms">${estado}${enPantalla ? ' · en pantalla' : ''}</span><span class="mt">${total}</span></button>`;
+  }
+  g.innerHTML = html;
+  g.querySelectorAll('.mesa-t').forEach(b=> b.addEventListener('click', ()=> restClicMesa(b.dataset.m)));
+}
+async function restClicMesa(k){
+  const ticket = state.rest.tickets.find(t=>String(t.nota || '').trim() === k);
+  const enPantalla = state.carrito.length > 0 && restMesa() === k;
+  if(state.rest.pick){
+    if(ticket && !enPantalla){ $('mesas-error').innerHTML = '<div class="msg-error">Esa mesa ya tiene una cuenta abierta. Elige otra.</div>'; return; }
+    const cb = state.rest.pick; state.rest.pick = null;
+    $('modal-vp-mesas').classList.remove('activo'); cb(k); return;
+  }
+  if(enPantalla){ $('modal-vp-mesas').classList.remove('activo'); return; }
+  if(ticket){
+    if(state.carrito.length){ $('mesas-error').innerHTML = '<div class="msg-error">Hay una venta en pantalla. Ponla en espera o cóbrala antes de retomar otra mesa.</div>'; return; }
+    ticketsEsperaCache = await cargarTicketsEspera();
+    $('modal-vp-mesas').classList.remove('activo');
+    await retomarTicketEspera(ticket.id); return;
+  }
+  if(state.carrito.length && restMesa() && restMesa() !== k){ $('mesas-error').innerHTML = '<div class="msg-error">Ya hay una venta en pantalla con otra mesa.</div>'; return; }
+  restSetMesa(k); $('modal-vp-mesas').classList.remove('activo');
+}
+$('btn-mesas').addEventListener('click', ()=> restAbrirMesas(null));
+$('btn-mesas-hdr').addEventListener('click', ()=> restAbrirMesas(null));
+$('btn-mesa-actual').addEventListener('click', ()=> restAbrirMesas(n=>restSetMesa(n)));
+$('mesas-salir').addEventListener('click', ()=>{ state.rest.pick = null; $('modal-vp-mesas').classList.remove('activo'); });
+
+// --- Enviar a cocina ---
+function vpComandaPendiente(){ return state.carrito.filter(l=>!l.esEnvio && (Number(l.cantidad) - Number(l.enviado||0)) > 0.0005); }
 function vpImprimirHtml(html){
   const f = document.createElement('iframe');
   f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
@@ -4007,25 +4162,99 @@ function vpImprimirHtml(html){
   const d = f.contentWindow.document; d.open(); d.write(html); d.close();
   setTimeout(()=>{ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ console.error(e); } setTimeout(()=> f.remove(), 3000); }, 250);
 }
-function vpEnviarComanda(){
-  const pend = vpComandaPendiente(); if(!pend.length){ $('modal-vp-comanda').classList.remove('activo'); return; }
-  const mesa = $('vp-cm-mesa').value.trim();
-  $('espera-nota').value = mesa;
-  const hora = new Date().toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit' });
-  const filas = pend.map(l=>`<div class="it"><b>${+(Number(l.cantidad) - Number(l.enviado||0)).toFixed(3)} ×</b> ${domEsc(l.nombre)}${l.nota ? `<div class="nt">** ${domEsc(l.nota)} **</div>` : ''}</div>`).join('');
-  vpImprimirHtml(`<!doctype html><html><head><meta charset="utf-8"><title>Comanda</title><style>
+function restHtmlComanda(mesa, items, hora, mesero){
+  const filas = items.map(i=>`<div class="it"><b>${+Number(i.cantidad).toFixed(3)} ×</b> ${domEsc(i.nombre)}${i.nota ? `<div class="nt">** ${domEsc(i.nota)} **</div>` : ''}</div>`).join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Comanda</title><style>
     @page{margin:4mm;} body{font:14px Arial,sans-serif;color:#000;width:72mm;margin:0;}
-    h1{font-size:20px;margin:0 0 2px;text-align:center;} .sub{text-align:center;font-size:12px;margin-bottom:8px;}
+    h1{font-size:22px;margin:0 0 2px;text-align:center;} .sub{text-align:center;font-size:12px;margin-bottom:8px;}
     .it{padding:5px 0;border-bottom:1px dashed #000;font-size:16px;} .nt{font-size:14px;font-weight:700;margin-top:2px;}
-    </style></head><body><h1>${mesa ? domEsc(mesa) : 'COMANDA'}</h1><div class="sub">${domEsc(state.empresaNombre || '')} · ${hora}</div>${filas}</body></html>`);
+    </style></head><body><h1>Mesa ${domEsc(mesa || '—')}</h1><div class="sub">${domEsc(state.empresaNombre || '')} · ${domEsc(hora)}${mesero ? ' · ' + domEsc(mesero) : ''}</div>${filas}</body></html>`;
+}
+function vpAbrirComanda(){
+  $('cobro-error').innerHTML = ''; $('vp-cm-error').innerHTML = '';
+  if(!state.carrito.length || !vpComandaPendiente().length){ $('cobro-error').innerHTML = '<div class="msg-error">No hay artículos nuevos por enviar a cocina.</div>'; return; }
+  if(!restMesa()){ restAbrirMesas(n=>{ restSetMesa(n); vpAbrirComanda(); }); return; }
+  const pend = vpComandaPendiente();
+  $('vp-cm-mesa-txt').textContent = 'Mesa ' + restMesa();
+  $('vp-cm-lista').innerHTML = pend.map(l=>`<div style="padding:4px 0;border-bottom:1px solid #eee;"><strong>${+(Number(l.cantidad) - Number(l.enviado||0)).toFixed(3)} ×</strong> ${domEsc(l.nombre)}${l.nota ? `<div class="nota-lin-txt">📝 ${domEsc(l.nota)}</div>` : ''}</div>`).join('');
+  try{ $('vp-cm-imprimir').checked = localStorage.getItem('pos_comanda_imprime') !== '0'; }catch(e){ $('vp-cm-imprimir').checked = true; }
+  $('modal-vp-comanda').classList.add('activo');
+}
+async function vpEnviarComanda(){
+  const pend = vpComandaPendiente(); if(!pend.length){ $('modal-vp-comanda').classList.remove('activo'); return; }
+  const mesa = restMesa();
+  const items = pend.map(l=>({ nombre: l.nombre, cantidad: +(Number(l.cantidad) - Number(l.enviado||0)).toFixed(3), nota: l.nota || null }));
+  const imprimir = $('vp-cm-imprimir').checked;
+  try{ localStorage.setItem('pos_comanda_imprime', imprimir ? '1' : '0'); }catch(e){}
+  $('vp-cm-enviar').disabled = true;
+  const { error } = await sb.from('comandas').insert({ empresa_id: state.empresaId, sucursal_id: state.sucursalId, mesa, usuario_id: state.usuario.id, usuario_nombre: state.usuario.nombre, items });
+  $('vp-cm-enviar').disabled = false;
+  if(error){ $('vp-cm-error').innerHTML = `<div class="msg-error">No se pudo enviar a cocina: ${mensajeErrorAmigable(error)}</div>`; return; }
+  if(imprimir) vpImprimirHtml(restHtmlComanda(mesa, items, new Date().toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit' }), state.usuario.nombre));
   pend.forEach(l=>{ l.enviado = Number(l.cantidad); });
   $('modal-vp-comanda').classList.remove('activo');
-  renderCarrito();
+  renderCarrito(); restCargar();
 }
 $('btn-comanda').addEventListener('click', vpAbrirComanda);
 $('vp-cm-enviar').addEventListener('click', vpEnviarComanda);
 $('vp-cm-cancelar').addEventListener('click', ()=> $('modal-vp-comanda').classList.remove('activo'));
-$('vp-cm-mesa').addEventListener('keydown', e=>{ if(e.key === 'Enter'){ e.preventDefault(); vpEnviarComanda(); } });
+
+// --- Pantalla de cocina ---
+function restAbrirCocina(){ $('modal-vp-cocina').classList.add('activo'); restPintarCocina(); restCargar(); }
+function restPintarCocina(){
+  const pend = state.rest.comandas.filter(c=>c.estado === 'pendiente');
+  const g = $('cocina-grid');
+  if(!pend.length){ g.innerHTML = '<p class="nota" style="grid-column:1/-1;text-align:center;padding:30px 0;">Sin pedidos pendientes. 👍</p>'; return; }
+  g.innerHTML = pend.map(c=>{
+    const m = restMin(c);
+    return `<div class="ck-card ${m >= 10 ? 'urg' : ''}" data-id="${c.id}">
+      <div class="ck-head"><span class="ck-mesa">Mesa ${domEsc(c.mesa || '—')}</span><span class="ck-min">hace ${m} min</span></div>
+      <div class="nota" style="margin:0 0 4px;">${domEsc(c.usuario_nombre || '')}</div>
+      ${(c.items || []).map(i=>`<div class="ck-it"><b>${+Number(i.cantidad).toFixed(3)} ×</b> ${domEsc(i.nombre)}${i.nota ? `<div class="ck-nt">📝 ${domEsc(i.nota)}</div>` : ''}</div>`).join('')}
+      <div class="ck-acc"><button type="button" class="btn-gris ck-imp">🖨</button><button type="button" class="btn-primario ck-lib">✔ Liberar ▶</button></div>
+    </div>`;
+  }).join('');
+  g.querySelectorAll('.ck-card').forEach(card=>{
+    const id = card.dataset.id, c = pend.find(x=>x.id === id);
+    card.querySelector('.ck-lib').addEventListener('click', ()=> restLiberar(id));
+    card.querySelector('.ck-imp').addEventListener('click', ()=> vpImprimirHtml(restHtmlComanda(c.mesa, c.items || [], new Date(c.creado_en).toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit' }), c.usuario_nombre)));
+    let x0 = null, dx = 0;
+    card.addEventListener('pointerdown', e=>{ if(e.target.closest('button')) return; x0 = e.clientX; dx = 0; card.setPointerCapture(e.pointerId); card.style.transition = 'none'; });
+    card.addEventListener('pointermove', e=>{ if(x0 === null) return; dx = Math.max(0, e.clientX - x0); card.style.transform = `translateX(${dx}px)`; card.style.opacity = String(Math.max(0.35, 1 - dx/400)); });
+    const fin = ()=>{ if(x0 === null) return; x0 = null; card.style.transition = 'transform .18s, opacity .18s';
+      if(dx > 110){ card.style.transform = 'translateX(110%)'; card.style.opacity = '0'; restLiberar(id); } else { card.style.transform = ''; card.style.opacity = ''; } };
+    card.addEventListener('pointerup', fin); card.addEventListener('pointercancel', fin);
+  });
+}
+async function restLiberar(id){
+  const { error } = await sb.from('comandas').update({ estado: 'lista', lista_en: new Date().toISOString() }).eq('id', id).eq('estado', 'pendiente');
+  if(error){ console.error(error); alert('No se pudo liberar: ' + mensajeErrorAmigable(error)); }
+  restCargar();
+}
+$('btn-cocina').addEventListener('click', restAbrirCocina);
+$('cocina-salir').addEventListener('click', ()=> $('modal-vp-cocina').classList.remove('activo'));
+
+// --- Entregas del mesero ---
+function restAbrirEntregas(){ $('modal-vp-entregas').classList.add('activo'); restPintarEntregas(); restCargar(); }
+function restPintarEntregas(){
+  const mias = restMias(), listas = mias.filter(c=>c.estado === 'lista'), enCocina = mias.filter(c=>c.estado === 'pendiente');
+  const resumen = c => (c.items || []).map(i=>`${+Number(i.cantidad).toFixed(3)}× ${domEsc(i.nombre)}`).join(', ');
+  let html = '';
+  html += listas.length ? listas.map(c=>`<div style="border:2px solid #16a34a;background:#f0fdf4;border-radius:10px;padding:10px;margin-bottom:8px;">
+      <div style="font-weight:800;font-size:1.2rem;">✅ Mesa ${domEsc(c.mesa || '—')} — lista para llevar</div>
+      <div class="nota" style="margin:4px 0 8px;">${resumen(c)}</div>
+      <button type="button" class="btn-primario ent-ok" data-id="${c.id}" style="width:100%;min-height:46px;">✔ Ya la llevé a la mesa</button></div>`).join('') : '<p class="nota">No tienes pedidos listos por entregar.</p>';
+  if(enCocina.length) html += '<h3 style="margin:12px 0 6px;">Aún en cocina</h3>' + enCocina.map(c=>`<div style="border:1px solid #ddd;border-radius:10px;padding:8px 10px;margin-bottom:6px;"><strong>🍳 Mesa ${domEsc(c.mesa || '—')}</strong> · hace ${restMin(c)} min<div class="nota" style="margin:2px 0 0;">${resumen(c)}</div></div>`).join('');
+  $('entregas-lista').innerHTML = html;
+  $('entregas-lista').querySelectorAll('.ent-ok').forEach(b=> b.addEventListener('click', async ()=>{
+    b.disabled = true;
+    const { error } = await sb.from('comandas').update({ estado: 'entregada', entregada_en: new Date().toISOString() }).eq('id', b.dataset.id);
+    if(error){ console.error(error); b.disabled = false; return; }
+    restCargar();
+  }));
+}
+$('btn-entregas').addEventListener('click', restAbrirEntregas);
+$('entregas-salir').addEventListener('click', ()=> $('modal-vp-entregas').classList.remove('activo'));
 
 // ---- Fase 2: notas por artículo (sin cebolla, para llevar…) ----
 state.vp.notaIdx = null;
@@ -4510,6 +4739,7 @@ $('ticket-imprimir').addEventListener('click', ()=>{ window.print(); setTimeout(
 function reiniciarVenta(){
   state.carrito = [];
   if($('espera-nota')) $('espera-nota').value = '';
+  if(typeof restPintarMesaActual === 'function') restPintarMesaActual();
   state.pagos = [];
   if(state.domicilio){ state.domicilio = null; state.domPedidoBuscado = null; state.domClienteFinal = null; $('sel-cliente').disabled = false; repoblarSelectClientes(); pintarBannerDomicilio(); }
   // Las autorizaciones de supervisor A NIVEL TICKET (lista de precio, descuento a toda la venta)
@@ -4577,10 +4807,11 @@ let ticketsEsperaCache = [];
 
 async function cargarTicketsEspera(){
   if(!state.sesionCaja) return [];
-  const { data, error } = await sb.from('ventas_en_espera')
-    .select('id, cliente_id, lista_precio_id, condicion_pago_id, nota, carrito, creado_en, clientes(nombre), usuarios(nombre)')
-    .eq('sesion_caja_id', state.sesionCaja.id)
-    .order('creado_en', { ascending: true });
+  let q = sb.from('ventas_en_espera')
+    .select('id, cliente_id, lista_precio_id, condicion_pago_id, nota, carrito, creado_en, clientes(nombre), usuarios(nombre)');
+  // Restaurante: las cuentas abiertas (mesas) son de toda la sucursal, no solo de esta caja.
+  q = (typeof restActivo === 'function' && restActivo()) ? q.eq('sucursal_id', state.sucursalId) : q.eq('sesion_caja_id', state.sesionCaja.id);
+  const { data, error } = await q.order('creado_en', { ascending: true });
   if(error){ console.error(error); return []; }
   return data || [];
 }
@@ -4591,6 +4822,7 @@ async function actualizarBadgeTicketsEspera(){
 
 $('btn-poner-en-espera').addEventListener('click', async ()=>{
   $('cobro-error').innerHTML = '';
+  if(restActivo() && state.carrito.length && !restMesa()){ restAbrirMesas(n=>{ restSetMesa(n); $('btn-poner-en-espera').click(); }); return; }
   if(state.domicilio){ $('cobro-error').innerHTML = '<div class="msg-error">Termina o quita la venta a domicilio antes de ponerla en espera.</div>'; return; }
   if(!state.carrito.length){ alert('No hay artículos en el carrito para poner en espera.'); return; }
   const lineas = state.carrito.map(l=>({
@@ -4606,7 +4838,7 @@ $('btn-poner-en-espera').addEventListener('click', async ()=>{
     condicion_pago_id: state.condicionPagoVentaId || null,
     nota: $('espera-nota').value.trim() || null,
     carrito: {
-      lineas,
+      lineas, total: redondear2(calcularTotales().total),
       listaPrecioAutorizadaPor: state.listaPrecioAutorizadaPor,
       descuentoTicketAutorizadoPor: state.descuentoTicketAutorizadoPor,
     },
@@ -4689,7 +4921,7 @@ async function retomarTicketEspera(id){
     });
   });
 
-  $('espera-nota').value = ticket.nota || '';
+  $('espera-nota').value = ticket.nota || ''; if(typeof restPintarMesaActual === 'function') restPintarMesaActual();
   const { error } = await sb.from('ventas_en_espera').delete().eq('id', id);
   if(error) console.error('No se pudo quitar el ticket de la lista de espera:', error);
 

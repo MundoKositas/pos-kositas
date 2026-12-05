@@ -2207,6 +2207,12 @@
     <p class="nota">En el modo visual el cajero toca la foto del producto para agregarlo (ideal para panaderías, queserías, restaurantes de mostrador y tiendas de ropa). El buscador y el lector de código de barras siguen funcionando. Los productos con color o talla abren un selector. Cobro, clientes, corte y reportes no cambian.</p>
     <div id="empresa-pos-modo-estado"></div>
 
+    <h3 style="margin-bottom:4px;border-top:1px solid var(--borde);padding-top:14px;">Restaurante (mesas y cocina)</h3>
+    <div class="campo"><label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="empresa-es-restaurante" style="width:auto;"> Es restaurante / fonda (activa mesas, “Enviar a cocina” y la pantalla de cocina en el POS)</label></div>
+    <div class="campo"><label>Cantidad de mesas</label><input type="number" id="empresa-num-mesas" min="0" max="200" step="1" style="max-width:140px;"></div>
+    <button class="btn-secundario" id="btn-guardar-restaurante" type="button">Guardar</button>
+    <div id="empresa-restaurante-estado"></div>
+
     <h3 style="margin-bottom:4px;border-top:1px solid var(--borde);padding-top:14px;">Pagaré de ventas a crédito</h3>
     <p class="nota">Texto que se imprime en el ticket de una venta a crédito, arriba de la línea para la firma del cliente. Usa <code>{total}</code> y <code>{empresa}</code> donde quieras que aparezcan el importe y el nombre de la empresa — si lo dejas vacío, se usa un texto por default.</p>
     <div class="campo"><textarea id="empresa-texto-pagare" rows="3" placeholder="Recibí de conformidad los artículos de este ticket por un total de {total}, a crédito, y me comprometo a pagar dicho importe a {empresa}."></textarea></div>
@@ -2383,7 +2389,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.48.000';
+const APP_VERSION = '1.49.000';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -2833,6 +2839,7 @@ $('btn-config-empresa').addEventListener('click', ()=>{
   $('empresa-desglosar-impuestos').checked = state.desglosarImpuestos;
   $('empresa-desglosar-impuestos-estado').innerHTML = '';
   $('empresa-pos-modo').value = state.posModo || 'teclado'; $('empresa-pos-modo-estado').innerHTML = '';
+  $('empresa-es-restaurante').checked = !!state.esRestaurante; $('empresa-num-mesas').value = state.numMesas || 0; $('empresa-restaurante-estado').innerHTML = '';
   $('empresa-texto-pagare').value = state.textoPagare || '';
   $('empresa-texto-pagare-estado').innerHTML = '';
   $('modal-empresa-config').classList.add('activo');
@@ -2886,6 +2893,18 @@ $('empresa-desglosar-impuestos').addEventListener('change', async ()=>{
   }
   state.desglosarImpuestos = nuevoValor;
   $('empresa-desglosar-impuestos-estado').innerHTML = '<p class="nota">Guardado — se aplica la próxima vez que se abra o se recargue el Punto de Venta.</p>';
+});
+
+// ---------- RESTAURANTE (empresas.es_restaurante, num_mesas) ----------
+$('btn-guardar-restaurante').addEventListener('click', async ()=>{
+  const es = $('empresa-es-restaurante').checked;
+  const n = Math.max(0, Math.min(200, parseInt($('empresa-num-mesas').value, 10) || 0));
+  if(es && n < 1){ $('empresa-restaurante-estado').innerHTML = '<div class="msg-error">Indica cuántas mesas tiene (mínimo 1).</div>'; return; }
+  $('empresa-restaurante-estado').innerHTML = '<p class="nota">Guardando…</p>';
+  const { error } = await sb.from('empresas').update({ es_restaurante: es, num_mesas: n }).eq('id', state.empresaId);
+  if(error){ $('empresa-restaurante-estado').innerHTML = `<div class="msg-error">${error.message}</div>`; return; }
+  state.esRestaurante = es; state.numMesas = n; $('empresa-num-mesas').value = n;
+  $('empresa-restaurante-estado').innerHTML = '<p class="nota">Guardado — se aplica la próxima vez que se abra o se recargue el Punto de Venta.</p>';
 });
 
 // ---------- MODO DE CAPTURA DEL POS (empresas.pos_modo: 'teclado' | 'visual') ----------
@@ -3129,6 +3148,7 @@ async function iniciarSesionApp(){
   state.desglosarImpuestos = empresa.desglosar_impuestos_ticket !== false;
   state.textoPagare = empresa.texto_pagare || '';
   state.posModo = empresa.pos_modo === 'visual' ? 'visual' : 'teclado';
+  state.esRestaurante = !!empresa.es_restaurante; state.numMesas = Number(empresa.num_mesas) || 0;
 
   const { data: regimenesFiscales } = await sb.from('regimenes_fiscales_sat').select('*').order('orden');
   state.regimenesFiscales = regimenesFiscales || [];
