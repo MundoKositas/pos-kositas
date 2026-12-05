@@ -974,7 +974,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.15.003';
+const APP_VERSION = '1.15.004';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -3760,6 +3760,10 @@ async function finalizarVentaRegistrada(ventaId, payloadVenta, desglose){
 $('btn-cobrar').addEventListener('click', async ()=>{
   if(document.body.classList.contains('rol-limitado')) return;
   $('cobro-error').innerHTML = '';
+  if(restActivo() && restMesa() && !restEsLlevar(restMesa())){
+    const abiertas = state.rest.comandas.filter(c=>c.mesa === restMesa() && !c.pagada);
+    if(abiertas.length && !confirm(`La mesa ${restMesa()} aún tiene pedidos en cocina sin entregar.\n\n¿Cobrar de todos modos? (Cocina los verá marcados como PAGADO.)`)) return;
+  }
   if(state.modoSinConexion){
     if(state.carrito.some(l=>state.catalogo.find(p=>p.varianteId===l.varianteId)?.llevaSerie)){ $('cobro-error').innerHTML = '<div class="msg-error">Hay artículos con número de serie: no se pueden vender sin conexión. Espera a que regrese el internet.</div>'; return; }
     $('btn-cobrar').disabled = true; await cobrarSinConexion(); return;
@@ -3833,6 +3837,10 @@ $('btn-credito-cliente').addEventListener('click', async ()=>{
 
 function mostrarTicket(ventaId, venta, desglose, folioProvisional){
   liberarTicketRetomado();
+  try{
+    const mesaPag = restActivo() ? restMesa() : '';
+    if(mesaPag && !state.modoSinConexion) sb.from('comandas').update({ pagada: true }).eq('sucursal_id', state.sucursalId).eq('mesa', mesaPag).in('estado', ['pendiente','lista']).then(({ error })=>{ if(error) console.error('pagada:', error); else restCargar(); });
+  }catch(e){ console.error(e); }
   const cliente = state.clientes.find(c=>c.id===state.clienteId);
   const fecha = new Date().toLocaleString('es-MX');
   // Ronda 55b: el cliente debe poder ver el precio normal y el descuento aplicado en el ticket
@@ -4127,7 +4135,7 @@ async function restCargar(){
   // El aviso solo está mientras haya pedidos míos liberados sin entregar; al entregarlos desaparece solo.
   { const pendientes = restMias().filter(c=>c.estado === 'lista');
     if(!pendientes.length) $('vp-alerta-cocina').style.display = 'none';
-    else if($('vp-alerta-cocina').style.display === 'flex') $('vp-alerta-txt').textContent = `🍳 Cocina liberó: ${pendientes.map(c=>'Mesa ' + (c.mesa || '—')).join(', ')} — llévalo a la mesa`; }
+    else if($('vp-alerta-cocina').style.display === 'flex') $('vp-alerta-txt').textContent = `🍳 Cocina liberó: ${pendientes.map(c=>restEtMesa(c.mesa) + (c.pagada ? ' (pagado)' : '')).join(', ')} — llévalo a la mesa`; }
   if($('modal-vp-cocina').classList.contains('activo')) restPintarCocina();
   if($('modal-vp-entregas').classList.contains('activo')) restPintarEntregas();
   if($('modal-vp-mesas').classList.contains('activo')) restPintarMesas();
@@ -4182,7 +4190,7 @@ function restPintarContadores(){
   $('btn-entregas').classList.toggle('pulso', mias > 0);
 }
 function restAlerta(lista){
-  const mesas = lista.map(c=>'Mesa ' + (c.mesa || '—')).join(', ');
+  const mesas = lista.map(c=>restEtMesa(c.mesa) + (c.pagada ? ' (pagado)' : '')).join(', ');
   $('vp-alerta-txt').textContent = `🍳 Cocina liberó: ${mesas} — llévalo a la mesa`;
   $('vp-alerta-cocina').style.display = 'flex';
   restBeep();
@@ -4224,22 +4232,30 @@ function restPintarMesas(){
   const g = $('mesas-grid'); if(!g) return;
   const actual = restMesa(), hayCarrito = state.carrito.length > 0, pick = !!state.rest.pick;
   let html = '';
-  for(let n = 1; n <= state.numMesas; n++){
-    const k = String(n);
+  const claves = [];
+  for(let n = 1; n <= state.numMesas; n++) claves.push(String(n));
+  const tset = new Set();
+  state.rest.tickets.forEach(t=>{ const m = String(t.nota || '').trim(); if(restEsLlevar(m)) tset.add(m); });
+  state.rest.comandas.forEach(c=>{ if(restEsLlevar(c.mesa)) tset.add(c.mesa); });
+  if(hayCarrito && restEsLlevar(actual)) tset.add(actual);
+  claves.push(...[...tset].sort((a,b)=>Number(a.slice(1)) - Number(b.slice(1))));
+  for(const k of claves){
     const ticket = state.rest.tickets.find(t=>String(t.nota || '').trim() === k);
     const coms = state.rest.comandas.filter(c=>c.mesa === k);
     const enPantalla = hayCarrito && actual === k;
     const ocupada = !!ticket || coms.length > 0 || enPantalla;
-    const estado = coms.some(c=>c.estado === 'pendiente') ? '🍳 En cocina' : coms.some(c=>c.estado === 'lista') ? '✅ Lista: llevar' : (ocupada ? '🍽 Abierta' : 'Libre');
+    const estado = (coms.some(c=>c.estado === 'pendiente') ? '🍳 En cocina' : coms.some(c=>c.estado === 'lista') ? '✅ Lista: llevar' : (ocupada ? '🍽 Abierta' : 'Libre')) + (coms.length && coms.every(c=>c.pagada) ? ' · ✔ pagado' : '');
     const total = ticket ? (ticket.carrito && ticket.carrito.total != null ? money(ticket.carrito.total) : '') : (enPantalla ? money(calcularTotales().total) : '');
     const bloquea = pick && !!ticket && !enPantalla;
     html += `<button type="button" class="mesa-t ${ocupada ? 'mesa-ocupada' : 'mesa-libre'} ${bloquea ? 'mesa-dis' : ''}" data-m="${k}" ${bloquea ? 'aria-disabled="true"' : ''}>
-      <span class="mn">${k}</span><span class="ms">${estado}${enPantalla ? ' · en pantalla' : ''}</span><span class="mt">${total}</span></button>`;
+      <span class="mn">${restEsLlevar(k) ? '🥡 ' + k : k}</span><span class="ms">${estado}${enPantalla ? ' · en pantalla' : ''}</span><span class="mt">${total}</span></button>`;
   }
+  html += `<button type="button" class="mesa-t mesa-libre" data-m="__T"><span class="mn">🥡</span><span class="ms">Nuevo para llevar</span><span class="mt">turno automático</span></button>`;
   g.innerHTML = html;
   g.querySelectorAll('.mesa-t').forEach(b=> b.addEventListener('click', ()=> restClicMesa(b.dataset.m)));
 }
 async function restClicMesa(k){
+  if(k === '__T'){ k = await restSiguienteTurno(); }
   const ticket = state.rest.tickets.find(t=>String(t.nota || '').trim() === k);
   const enPantalla = state.carrito.length > 0 && restMesa() === k;
   if(state.rest.pick){
@@ -4271,20 +4287,33 @@ function vpImprimirHtml(html){
   const d = f.contentWindow.document; d.open(); d.write(html); d.close();
   setTimeout(()=>{ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ console.error(e); } setTimeout(()=> f.remove(), 3000); }, 250);
 }
+const restEsLlevar = m=>/^T\d+$/.test(String(m || ''));
+const restEtMesa = m=> restEsLlevar(m) ? '🥡 Para llevar ' + m : 'Mesa ' + (m || '—');
+const restBadgePagado = c=> c && c.pagada ? ' <span style="background:#16a34a;color:#fff;border-radius:6px;padding:1px 7px;font-size:.8em;white-space:nowrap;">✔ PAGADO</span>' : '';
+async function restSiguienteTurno(){
+  const ini = new Date(); ini.setHours(0,0,0,0);
+  let max = 0;
+  try{
+    const { data } = await sb.from('comandas').select('mesa').eq('sucursal_id', state.sucursalId).like('mesa', 'T%').gte('creado_en', ini.toISOString());
+    (data || []).forEach(c=>{ if(restEsLlevar(c.mesa)) max = Math.max(max, Number(c.mesa.slice(1))); });
+  }catch(e){ console.error(e); }
+  (state.rest.tickets || []).forEach(t=>{ const m = String(t.nota || '').trim(); if(restEsLlevar(m)) max = Math.max(max, Number(m.slice(1))); });
+  return 'T' + (max + 1);
+}
 function restHtmlComanda(mesa, items, hora, mesero){
   const filas = items.map(i=>`<div class="it"><b>${+Number(i.cantidad).toFixed(3)} ×</b> ${domEsc(i.nombre)}${i.nota ? `<div class="nt">** ${domEsc(i.nota)} **</div>` : ''}</div>`).join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>Comanda</title><style>
     @page{margin:4mm;} body{font:14px Arial,sans-serif;color:#000;width:72mm;margin:0;}
     h1{font-size:22px;margin:0 0 2px;text-align:center;} .sub{text-align:center;font-size:12px;margin-bottom:8px;}
     .it{padding:5px 0;border-bottom:1px dashed #000;font-size:16px;} .nt{font-size:14px;font-weight:700;margin-top:2px;}
-    </style></head><body><h1>Mesa ${domEsc(mesa || '—')}</h1><div class="sub">${domEsc(state.empresaNombre || '')} · ${domEsc(hora)}${mesero ? ' · ' + domEsc(mesero) : ''}</div>${filas}</body></html>`;
+    </style></head><body><h1>${domEsc(restEtMesa(mesa))}</h1><div class="sub">${domEsc(state.empresaNombre || '')} · ${domEsc(hora)}${mesero ? ' · ' + domEsc(mesero) : ''}</div>${filas}</body></html>`;
 }
 function vpAbrirComanda(){
   $('cobro-error').innerHTML = ''; $('vp-cm-error').innerHTML = '';
   if(!state.carrito.length || !vpComandaPendiente().length){ $('cobro-error').innerHTML = '<div class="msg-error">No hay artículos nuevos por enviar a cocina.</div>'; return; }
   if(!restMesa()){ restAbrirMesas(n=>{ restSetMesa(n); vpAbrirComanda(); }, true); return; }
   const pend = vpComandaPendiente();
-  $('vp-cm-mesa-txt').textContent = 'Mesa ' + restMesa();
+  $('vp-cm-mesa-txt').textContent = restEtMesa(restMesa());
   $('vp-cm-lista').innerHTML = pend.map(l=>`<div style="padding:4px 0;border-bottom:1px solid #eee;"><strong>${+(Number(l.cantidad) - Number(l.enviado||0)).toFixed(3)} ×</strong> ${domEsc(l.nombre)}${l.nota ? `<div class="nota-lin-txt">📝 ${domEsc(l.nota)}</div>` : ''}</div>`).join('');
   try{ $('vp-cm-imprimir').checked = localStorage.getItem('pos_comanda_imprime') !== '0'; }catch(e){ $('vp-cm-imprimir').checked = true; }
   $('modal-vp-comanda').classList.add('activo');
@@ -4358,7 +4387,7 @@ function restPintarCocina(){
   g.innerHTML = pend.map(c=>{
     const m = restMin(c);
     return `<div class="ck-card ${m >= 10 ? 'urg' : ''}" data-id="${c.id}">
-      <div class="ck-head"><span class="ck-mesa">Mesa ${domEsc(c.mesa || '—')}</span><span class="ck-min">hace ${m} min</span></div>
+      <div class="ck-head"><span class="ck-mesa">${domEsc(restEtMesa(c.mesa))}${restBadgePagado(c)}</span><span class="ck-min">hace ${m} min</span></div>
       <div class="nota" style="margin:0 0 4px;">${domEsc(c.usuario_nombre || '')}</div>
       ${(c.items || []).map(i=>`<div class="ck-it"><b>${+Number(i.cantidad).toFixed(3)} ×</b> ${domEsc(i.nombre)}${i.nota ? `<div class="ck-nt">📝 ${domEsc(i.nota)}</div>` : ''}</div>`).join('')}
       <div class="ck-acc"><button type="button" class="btn-gris ck-imp">🖨</button><button type="button" class="btn-primario ck-lib">✔ Liberar ▶</button></div>
@@ -4391,10 +4420,10 @@ function restPintarEntregas(){
   const resumen = c => (c.items || []).map(i=>`${+Number(i.cantidad).toFixed(3)}× ${domEsc(i.nombre)}`).join(', ');
   let html = '';
   html += listas.length ? listas.map(c=>`<div style="border:2px solid #16a34a;background:#f0fdf4;border-radius:10px;padding:10px;margin-bottom:8px;">
-      <div style="font-weight:800;font-size:1.2rem;">✅ Mesa ${domEsc(c.mesa || '—')} — lista para llevar</div>
+      <div style="font-weight:800;font-size:1.2rem;">✅ ${domEsc(restEtMesa(c.mesa))} — lista para llevar${restBadgePagado(c)}</div>
       <div class="nota" style="margin:4px 0 8px;">${resumen(c)}</div>
       <button type="button" class="btn-primario ent-ok" data-id="${c.id}" style="width:100%;min-height:46px;">✔ Ya la llevé a la mesa</button></div>`).join('') : '<p class="nota">No tienes pedidos listos por entregar.</p>';
-  if(enCocina.length) html += '<h3 style="margin:12px 0 6px;">Aún en cocina</h3>' + enCocina.map(c=>`<div style="border:1px solid #ddd;border-radius:10px;padding:8px 10px;margin-bottom:6px;"><strong>🍳 Mesa ${domEsc(c.mesa || '—')}</strong> · hace ${restMin(c)} min<div class="nota" style="margin:2px 0 0;">${resumen(c)}</div></div>`).join('');
+  if(enCocina.length) html += '<h3 style="margin:12px 0 6px;">Aún en cocina</h3>' + enCocina.map(c=>`<div style="border:1px solid #ddd;border-radius:10px;padding:8px 10px;margin-bottom:6px;"><strong>🍳 ${domEsc(restEtMesa(c.mesa))}</strong>${restBadgePagado(c)} · hace ${restMin(c)} min<div class="nota" style="margin:2px 0 0;">${resumen(c)}</div></div>`).join('');
   $('entregas-lista').innerHTML = html;
   $('entregas-lista').querySelectorAll('.ent-ok').forEach(b=> b.addEventListener('click', async ()=>{
     b.disabled = true;
