@@ -2374,7 +2374,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.46.003';
+const APP_VERSION = '1.46.004';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -5777,7 +5777,7 @@ function abrirNuevoColor(){
     pintarFotoVariante();
     renderCodigosBarra([{codigo:'', tipo:'individual', factor:1}]);
     $('prod-minimo').value = 0; $('prod-maximo').value = 0;
-    $('prod-cant-inicial-campo').style.display = 'none'; $('prod-cant-inicial').value = 0;
+    $('prod-cant-inicial-campo').style.display = 'block'; $('prod-cant-inicial').value = 0; // color/talla nueva: sí lleva existencia inicial
     $('prod-eliminar').style.display = 'none';
     $('prod-nav').style.display = 'none';
     $('tab-kardex').disabled = true;

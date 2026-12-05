@@ -26,6 +26,10 @@ a{display:block;padding:12px 14px;margin:10px 0;border-radius:6px;text-decoratio
   </div>
 </div>
 <script>
+// En las direcciones *.ofertienda.mx las páginas se abren sin ".html" (/pos y /admin); con ".html" puede fallar.
+if(/\.ofertienda\.mx$/i.test(location.hostname)){
+  document.querySelectorAll('#enlaces a').forEach(function(a){ a.setAttribute('href', a.getAttribute('href').replace(/\.html$/,'')); });
+}
 // Marca por empresa: se toma de la dirección (subdominio) desde la que se abre. Sin respuesta, queda Mundo Kositas.
 var SB='https://vsfzkktmdwqkfbecmfcj.supabase.co';
 var KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZzZnpra3RtZHdxa2ZiZWNtZmNqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgxMzAwMTgsImV4cCI6MjEwMzcwNjAxOH0.q6unj5y4p2alR3YgcEZ9N3_UTXLQd_TC9Zfxm6WfDzs';

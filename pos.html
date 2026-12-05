@@ -446,7 +446,7 @@
     <h2>🛵 Venta a domicilio</h2>
     <p class="nota">Si el cliente hizo su pedido en el catálogo, captura aquí su código. Si no, llena los datos a mano (el carrito actual se queda).</p>
     <div class="campo"><label>Código del pedido (catálogo)</label>
-      <div style="display:flex;gap:6px;"><input type="text" id="dom-codigo" placeholder="MK-1004" autocapitalize="characters" style="flex:1;"><button type="button" class="btn-secundario" id="dom-buscar">Buscar</button></div></div>
+      <div style="display:flex;gap:6px;"><input type="text" id="dom-codigo" placeholder="Código del pedido (ej. DEMO-1001)" autocapitalize="characters" style="flex:1;"><button type="button" class="btn-secundario" id="dom-buscar">Buscar</button></div></div>
     <div id="dom-resumen-pedido" class="nota" style="display:none;"></div>
     <div class="campo"><label>Repartidor *</label><select id="dom-repartidor"></select></div>
     <div class="campo"><label>Buscar cliente registrado (nombre o teléfono)</label><input type="text" id="dom-cli-buscar" placeholder="Escribe 3 letras del nombre o el teléfono…" autocomplete="off"></div>
@@ -794,7 +794,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.11.004';
+const APP_VERSION = '1.11.007';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -2843,7 +2843,7 @@ function renderCarrito(){
   body.querySelectorAll('.editar-producto-link').forEach(a=>{
     a.addEventListener('click', (ev)=>{
       ev.preventDefault();
-      window.open(`admin.html?variante=${encodeURIComponent(a.dataset.variante)}`, '_blank');
+      window.open(`${/\.ofertienda\.mx$/i.test(location.hostname) ? 'admin' : 'admin.html'}?variante=${encodeURIComponent(a.dataset.variante)}`, '_blank');
     });
   });
   body.querySelectorAll('.cant-input').forEach(inp=>{
@@ -5150,10 +5150,24 @@ async function calcularResumenCierre(){
     });
   }
   const ventasEfectivo = desglose['Efectivo'] || 0;
+  // Abonos de clientes cobrados por transferencia/tarjeta en este turno (el efectivo ya entra como entrada de caja)
+  try{
+    const { data: abonos } = await sb.from('cliente_movimientos').select('monto, forma_pago:formas_pago(nombre)').eq('sesion_caja_id', sesion.id).eq('tipo', 'abono');
+    (abonos||[]).forEach(ab=>{
+      const nom = ab.forma_pago?.nombre; if(!nom || nom === 'Efectivo') return;
+      const k = nom + ' (abonos de clientes)'; desglose[k] = (desglose[k]||0) + Number(ab.monto);
+    });
+  }catch(e){}
 
   const { data: movs } = await sb.from('caja_movimientos').select('tipo, monto, motivo').eq('sesion_caja_id', sesion.id);
   const entradas = (movs||[]).filter(m=>m.tipo==='entrada').reduce((s,m)=>s+Number(m.monto),0);
-  const salidas = (movs||[]).filter(m=>m.tipo==='salida').reduce((s,m)=>s+Number(m.monto),0);
+  // Una venta cancelada en este mismo turno ya NO se suma al efectivo esperado; por eso su salida
+  // «Cancelación ticket … (efectivo devuelto)» tampoco debe restarse (antes se descontaba dos veces
+  // y el corte salía con sobrante igual al reembolso).
+  const { data: cancel } = await sb.from('ventas').select('folio').eq('sesion_caja_id', sesion.id).eq('estado', 'cancelada');
+  const foliosCanc = (cancel||[]).map(v=>v.folio).filter(Boolean);
+  const esReembolsoCancelada = m => /^Cancelaci/i.test(m.motivo||'') && foliosCanc.some(f=>String(m.motivo).includes(f));
+  const salidas = (movs||[]).filter(m=>m.tipo==='salida' && !esReembolsoCancelada(m)).reduce((s,m)=>s+Number(m.monto),0);
   const fondoInicial = Number(sesion.fondo_inicial);
   const esperado = fondoInicial + ventasEfectivo + entradas - salidas;
   // Detalle de ventas completadas/canceladas, devoluciones y modificaciones de esta sesión — se pide
