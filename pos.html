@@ -182,6 +182,7 @@
 .vp-tile.vp-agotado{opacity:.55;filter:grayscale(1);}
 .vp-tile .vp-ago{position:absolute;left:-4px;right:-4px;top:38%;transform:rotate(-12deg);background:#dc2626;color:#fff;font-weight:800;text-align:center;padding:5px 0;font-size:1.05rem;letter-spacing:.06em;z-index:2;box-shadow:0 2px 6px rgba(0,0,0,.35);}
 .ag-fila{display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #eee;} .ag-fila .ag-n{flex:1;font-weight:600;}
+.ag-fila .ag-img{width:48px;height:48px;flex:0 0 48px;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;} .ag-fila .ag-img img{width:100%;height:100%;object-fit:cover;} .ag-fila .ag-img img.vp-logo{object-fit:contain;padding:4px;box-sizing:border-box;}
 .ag-fila.ag-on{background:#fef2f2;} .ag-fila button{min-height:42px;font-weight:700;}
 body.rol-limitado #btn-movimiento-caja, body.rol-limitado #btn-abono-cliente, body.rol-limitado #btn-actualizar-catalogo, body.rol-limitado #btn-reportes,
 body.rol-limitado #btn-ventas-dia, body.rol-limitado #btn-mi-pin, body.rol-limitado #btn-cerrar-caja, body.rol-limitado #btn-domicilio,
@@ -973,7 +974,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.15.001';
+const APP_VERSION = '1.15.002';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -3831,6 +3832,7 @@ $('btn-credito-cliente').addEventListener('click', async ()=>{
 });
 
 function mostrarTicket(ventaId, venta, desglose, folioProvisional){
+  liberarTicketRetomado();
   const cliente = state.clientes.find(c=>c.id===state.clienteId);
   const fecha = new Date().toLocaleString('es-MX');
   // Ronda 55b: el cliente debe poder ver el precio normal y el descuento aplicado en el ticket
@@ -4157,7 +4159,7 @@ function restPintarAgotados(){
   const grupos = vpAgrupar().filter(g=>g.variantes.some(v=>!v.esCombo || true));
   const lista = grupos.filter(g=> !q || g.nombre.toLowerCase().includes(q)).sort((a,b)=> (state.rest.agotados.has(b.id) - state.rest.agotados.has(a.id)) || a.nombre.localeCompare(b.nombre, 'es', { sensitivity:'base' })).slice(0, 80);
   $('agotados-lista').innerHTML = lista.length ? lista.map(g=>{ const on = state.rest.agotados.has(g.id);
-    return `<div class="ag-fila ${on ? 'ag-on' : ''}"><span class="ag-n">${domEsc(g.nombre)}${on ? ' — <span style="color:#b91c1c;">AGOTADO</span>' : ''}</span>
+    return `<div class="ag-fila ${on ? 'ag-on' : ''}"><span class="ag-img" style="background:${vpBg(g.imagen, g.nombre)}">${vpImg(g.imagen, g.nombre)}</span><span class="ag-n">${domEsc(g.nombre)}${on ? ' — <span style="color:#b91c1c;">AGOTADO</span>' : ''}</span>
       <button type="button" class="${on ? 'btn-primario' : 'btn-peligro'}" data-p="${domEsc(String(g.id))}" data-on="${on ? 1 : 0}">${on ? '✔ Ya hay' : '🚫 Se acabó'}</button></div>`; }).join('') : '<p class="nota">Sin resultados.</p>';
   $('agotados-lista').querySelectorAll('button[data-p]').forEach(b=> b.addEventListener('click', ()=> restAlternarAgotado(b.dataset.p, b.dataset.on === '1', b)));
 }
@@ -4301,6 +4303,7 @@ async function vpEnviarComanda(){
   pend.forEach(l=>{ l.enviado = Number(l.cantidad); });
   $('modal-vp-comanda').classList.remove('activo');
   renderCarrito(); restCargar();
+  guardarTicketRetomado();
 }
 $('btn-comanda').addEventListener('click', vpAbrirComanda);
 $('vp-cm-enviar').addEventListener('click', vpEnviarComanda);
@@ -4851,6 +4854,7 @@ $('ticket-imprimir').addEventListener('click', ()=>{ window.print(); setTimeout(
 
 function reiniciarVenta(){
   state.carrito = [];
+  state.ticketEsperaId = null; // (si seguía retomado, el ticket ya se cobró/guardó antes; nunca se borra aquí)
   if($('espera-nota')) $('espera-nota').value = '';
   if(typeof restPintarMesaActual === 'function') restPintarMesaActual();
   state.pagos = [];
@@ -4933,18 +4937,14 @@ async function actualizarBadgeTicketsEspera(){
   $('btn-tickets-espera').textContent = tickets.length ? `🕓 Tickets en espera (${tickets.length})` : '🕓 Tickets en espera';
 }
 
-$('btn-poner-en-espera').addEventListener('click', async ()=>{
-  $('cobro-error').innerHTML = '';
-  if(restActivo() && state.carrito.length && !restMesa()){ restAbrirMesas(n=>{ restSetMesa(n); $('btn-poner-en-espera').click(); }); return; }
-  if(state.domicilio){ $('cobro-error').innerHTML = '<div class="msg-error">Termina o quita la venta a domicilio antes de ponerla en espera.</div>'; return; }
-  if(!state.carrito.length){ alert('No hay artículos en el carrito para poner en espera.'); return; }
+function payloadTicketEspera(){
   const lineas = state.carrito.map(l=>({
     varianteId: l.varianteId, cantidad: l.cantidad, listaPrecioId: l.listaPrecioId,
     descuentoTipo: l.descuentoTipo, descuentoValor: l.descuentoValor, descuentoOrigen: l.descuentoOrigen,
     precioManual: l.precioManual, autorizaciones: l.autorizaciones,
     nota: l.nota || null, enviado: l.enviado || 0,
   }));
-  const payload = {
+  return {
     empresa_id: state.empresaId, sucursal_id: state.sucursalId, caja_id: state.cajaId,
     sesion_caja_id: state.sesionCaja.id, usuario_id: state.usuario.id,
     cliente_id: state.clienteId, lista_precio_id: state.listaPrecioId,
@@ -4956,9 +4956,21 @@ $('btn-poner-en-espera').addEventListener('click', async ()=>{
       descuentoTicketAutorizadoPor: state.descuentoTicketAutorizadoPor,
     },
   };
-  const { error } = await sb.from('ventas_en_espera').insert(payload);
+}
+$('btn-poner-en-espera').addEventListener('click', async ()=>{
+  $('cobro-error').innerHTML = '';
+  if(restActivo() && state.carrito.length && !restMesa()){ restAbrirMesas(n=>{ restSetMesa(n); $('btn-poner-en-espera').click(); }); return; }
+  if(state.domicilio){ $('cobro-error').innerHTML = '<div class="msg-error">Termina o quita la venta a domicilio antes de ponerla en espera.</div>'; return; }
+  if(!state.carrito.length){ alert('No hay artículos en el carrito para poner en espera.'); return; }
+  const payload = payloadTicketEspera();
+  let error;
+  if(state.ticketEsperaId){
+    const { empresa_id, sucursal_id, caja_id, sesion_caja_id, usuario_id, ...cambios } = payload;
+    ({ error } = await sb.from('ventas_en_espera').update(cambios).eq('id', state.ticketEsperaId));
+  } else ({ error } = await sb.from('ventas_en_espera').insert(payload));
   if(error){ $('cobro-error').innerHTML = `<div class="msg-error">No se pudo poner en espera: ${mensajeErrorAmigable(error)}</div>`; return; }
   $('espera-nota').value = '';
+  state.ticketEsperaId = null;
   reiniciarVenta();
   await actualizarBadgeTicketsEspera();
 });
@@ -4988,6 +5000,29 @@ async function abrirModalTicketsEspera(){
 $('btn-tickets-espera').addEventListener('click', abrirModalTicketsEspera);
 $('te-cerrar').addEventListener('click', ()=>{ $('modal-tickets-espera').classList.remove('activo'); });
 
+async function marcarTicketEnUso(id, ticket){
+  try{
+    const carrito = { ...(ticket.carrito || {}), enUso: { usuario_id: state.usuario.id, nombre: state.usuario.nombre, ts: Date.now() } };
+    const { error } = await sb.from('ventas_en_espera').update({ carrito }).eq('id', id);
+    if(error) console.error('No se pudo marcar el ticket en uso:', error);
+  }catch(e){ console.error(e); }
+}
+// Guarda el estado actual del carrito en el ticket retomado (p. ej. tras enviar a cocina) para que un F5 no pierda lo enviado.
+async function guardarTicketRetomado(){
+  if(!state.ticketEsperaId) return;
+  try{
+    const p = payloadTicketEspera(); p.carrito.enUso = { usuario_id: state.usuario.id, nombre: state.usuario.nombre, ts: Date.now() };
+    const { error } = await sb.from('ventas_en_espera').update({ nota: p.nota, carrito: p.carrito }).eq('id', state.ticketEsperaId);
+    if(error) console.error(error);
+  }catch(e){ console.error(e); }
+}
+// Al cobrar la venta se elimina por fin el ticket que se había retomado.
+async function liberarTicketRetomado(){
+  const id = state.ticketEsperaId; if(!id) return;
+  state.ticketEsperaId = null;
+  try{ const { error } = await sb.from('ventas_en_espera').delete().eq('id', id); if(error) console.error(error); }catch(e){ console.error(e); }
+  try{ actualizarBadgeTicketsEspera(); }catch(e){}
+}
 async function retomarTicketEspera(id){
   $('te-error').innerHTML = '';
   if(state.carrito.length){
@@ -4996,6 +5031,10 @@ async function retomarTicketEspera(id){
   }
   const ticket = ticketsEsperaCache.find(t=>t.id===id);
   if(!ticket) return;
+  const eu = ticket.carrito?.enUso;
+  if(eu && eu.usuario_id !== state.usuario.id && (Date.now() - Number(eu.ts || 0)) < 30*60*1000){
+    if(!confirm(`Este ticket lo está atendiendo ${eu.nombre || 'otra persona'} en otra pantalla.\n\n¿Retomarlo de todos modos? Podría cobrarse dos veces.`)) return;
+  }
 
   // Cliente — Público en general si el que traía ya no existe o se desactivó.
   const clienteValido = ticket.cliente_id && state.clientes.some(c=>c.id===ticket.cliente_id);
@@ -5035,8 +5074,10 @@ async function retomarTicketEspera(id){
   });
 
   $('espera-nota').value = ticket.nota || ''; if(typeof restPintarMesaActual === 'function') restPintarMesaActual();
-  const { error } = await sb.from('ventas_en_espera').delete().eq('id', id);
-  if(error) console.error('No se pudo quitar el ticket de la lista de espera:', error);
+  // El ticket NO se borra al retomarlo: queda en la base (marcado "en uso") hasta que se cobre, se
+  // vuelva a poner en espera o se cancele. Así un F5, un cierre de pestaña o salir del POS no pierde la cuenta.
+  state.ticketEsperaId = id;
+  await marcarTicketEnUso(id, ticket);
 
   actualizarBloqueosPermisos();
   renderCarrito();
@@ -5066,6 +5107,7 @@ async function cancelarTicketEspera(id){
     restCargar();
   }
   const { error } = await sb.from('ventas_en_espera').delete().eq('id', id);
+  if(!error && state.ticketEsperaId === id) state.ticketEsperaId = null;
   if(error){ $('te-error').innerHTML = `<div class="msg-error">${mensajeErrorAmigable(error)}</div>`; return; }
   await abrirModalTicketsEspera();
   await actualizarBadgeTicketsEspera();
