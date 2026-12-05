@@ -179,6 +179,10 @@
   .vp-barra-mov button.vp-bm-cobrar{background:var(--verde);color:#fff;}
 }
 .vp-oculto{display:none !important;}
+.vp-tile.vp-agotado{opacity:.55;filter:grayscale(1);}
+.vp-tile .vp-ago{position:absolute;left:-4px;right:-4px;top:38%;transform:rotate(-12deg);background:#dc2626;color:#fff;font-weight:800;text-align:center;padding:5px 0;font-size:1.05rem;letter-spacing:.06em;z-index:2;box-shadow:0 2px 6px rgba(0,0,0,.35);}
+.ag-fila{display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #eee;} .ag-fila .ag-n{flex:1;font-weight:600;}
+.ag-fila.ag-on{background:#fef2f2;} .ag-fila button{min-height:42px;font-weight:700;}
 body.rol-limitado #btn-movimiento-caja, body.rol-limitado #btn-abono-cliente, body.rol-limitado #btn-actualizar-catalogo, body.rol-limitado #btn-reportes,
 body.rol-limitado #btn-ventas-dia, body.rol-limitado #btn-mi-pin, body.rol-limitado #btn-cerrar-caja, body.rol-limitado #btn-domicilio,
 body.rol-limitado #btn-por-resolver, body.rol-limitado .editar-linea, body.rol-limitado .vp-barra-mov .vp-bm-cobrar,
@@ -543,11 +547,22 @@ body.rol-solo-cocina #btn-tickets-espera, body.rol-solo-cocina #btn-mesas-hdr, b
 </div>
 <div class="modal-fondo" id="modal-vp-cocina">
   <div class="modal" style="max-width:1100px;max-height:94vh;overflow:auto;">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h2 style="margin:0;">👨‍🍳 Cocina — pedidos pendientes</h2><button class="btn-gris" id="cocina-salir">Salir</button></div>
-    <p class="nota" style="margin:6px 0 10px;">Desliza un pedido hacia la derecha o toca “Liberar” cuando esté listo.</p>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h2 style="margin:0;">👨‍🍳 Cocina — pedidos pendientes</h2><span style="display:flex;gap:6px;"><button class="btn-secundario" id="cocina-agotados">🚫 Agotados</button><button class="btn-gris" id="cocina-salir">Salir</button></span></div>
+    <p class="nota" style="margin:6px 0 4px;">Desliza un pedido hacia la derecha o toca “Liberar” cuando esté listo.</p>
+    <div id="cocina-agotados-resumen" style="margin:0 0 10px;font-weight:700;color:#b91c1c;"></div>
     <div id="cocina-grid" class="ck-grid"></div>
   </div>
 </div>
+<div class="modal-fondo" id="modal-vp-agotados">
+  <div class="modal" style="max-width:640px;max-height:92vh;overflow:auto;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h2 style="margin:0;">🚫 Agotados de hoy</h2><button class="btn-gris" id="agotados-salir">Listo</button></div>
+    <p class="nota" style="margin:6px 0 8px;">Marca lo que ya no hay. Se reactiva solo cuando se abra la caja la próxima vez. Si ya no se va a tener varios días, desactívalo en el catálogo.</p>
+    <input type="text" id="agotados-buscar" placeholder="Buscar platillo o producto…" style="width:100%;box-sizing:border-box;margin-bottom:8px;">
+    <div id="agotados-lista"></div>
+    <div id="agotados-error"></div>
+  </div>
+</div>
+<div id="vp-toast" style="display:none;position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:500;background:#7f1d1d;color:#fff;padding:12px 18px;border-radius:10px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.35);max-width:90vw;text-align:center;"></div>
 <div class="modal-fondo" id="modal-vp-entregas">
   <div class="modal" style="max-width:560px;max-height:92vh;overflow:auto;">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h2 style="margin:0;">🛎 Mis pedidos por entregar</h2><button class="btn-gris" id="entregas-salir">Salir</button></div>
@@ -958,7 +973,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.15.000';
+const APP_VERSION = '1.15.001';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -2797,7 +2812,7 @@ function renderResultados(q){
   const hayDosBloques = conExistencia.length>0 && sinExistencia.length>0;
   const fila = (p,i)=>`
     <div class="resultado-item" data-idx="${i}">
-      <span>${p.nombre}</span>
+      <span>${p.nombre}${restEsAgotado(p) ? ' <strong style="color:#dc2626;">· AGOTADO</strong>' : ''}</span>
       <span style="white-space:nowrap;">${p.precio===null ? '<span class="stock-bajo">Sin precio en esta lista</span>' : money(precioMostrar(p))} · ${p.esServicio ? 'servicio' : `<span class="${p.stock<=0?'stock-bajo':''}">stock: ${p.stock}</span>`}</span>
     </div>`;
   const titulo = t=>`<div style="padding:4px 10px;font-size:.78rem;font-weight:700;color:#6b7280;background:#f3f4f6;text-transform:uppercase;letter-spacing:.03em;">${t}</div>`;
@@ -2821,6 +2836,7 @@ function renderResultados(q){
 // Regresa true si se agregó, false si se rechazó o si se abrió el modal de precio de emergencia
 // (agregarAlCarrito se vuelve a llamar sola cuando ese modal se confirma).
 function agregarAlCarrito(producto, codigoEscaneado, cantidadAgregar, precioEmergencia){
+  if(typeof restEsAgotado === 'function' && restEsAgotado(producto)){ vpToast('🚫 AGOTADO: ' + (producto.productoNombre || producto.nombre) + ' — ya no hay por hoy.'); return false; }
   // Ronda 56 — precio de respaldo: si el producto no tiene precio en la lista de esta venta, se usa
   // el de "Público general" (confirmado por Adrián); si tampoco existe ahí, se le pide al cajero que
   // capture uno para ESTA venta únicamente, con un mínimo de costo/0.90, y queda como incidente en
@@ -4020,6 +4036,7 @@ function vpRender(){
     const g = state.vp.grupos.find(x=>String(x.id)===t.dataset.p); if(!g) return;
     t.addEventListener('click', ev=>{
       if(ev.target.closest('.vp-menos')){ vpQuitarUno(g.variantes[0]); return; }
+      if(restEsAgotado({ productoId: g.id })){ vpToast('🚫 AGOTADO: ' + g.nombre + ' — ya no hay por hoy.'); return; }
       if(g.variantes.length > 1){ vpAbrirVariantes(g); return; }
       if(g.variantes[0].fraccionable){ vpAbrirPeso(g.variantes[0]); return; }
       vpAgregarUno(g.variantes[0]);
@@ -4034,8 +4051,9 @@ function vpTileProducto(g){
   const desde = precios.length ? Math.min(...precios) : 0;
   const hayExistencia = g.variantes.some(x=>x.esServicio || x.stock > 0);
   const sub = uno ? (v.esServicio ? 'servicio' : (v.stock > 0 ? `Existencia: ${frac ? +Number(v.stock).toFixed(3) + ' ' + vpUni(v) : v.stock}` : 'Sin existencia')) : `${g.variantes.length} opciones`;
-  return `<div class="vp-tile ${hayExistencia ? '' : 'vp-sin'}" data-p="${vpEsc(String(g.id))}" role="button" tabindex="0" style="border-top:5px solid ${g._catColor || vpColor(g._catNom || 'Otros')};">
-    <span class="vp-badge"></span>
+  const agot = typeof restEsAgotado === 'function' && restEsAgotado({ productoId: g.id });
+  return `<div class="vp-tile ${hayExistencia ? '' : 'vp-sin'} ${agot ? 'vp-agotado' : ''}" data-p="${vpEsc(String(g.id))}" role="button" tabindex="0" style="border-top:5px solid ${g._catColor || vpColor(g._catNom || 'Otros')};">
+    <span class="vp-badge"></span>${agot ? '<span class="vp-ago">AGOTADO</span>' : ''}
     <div class="vp-img" style="background:${vpBg(g.imagen, g.nombre)}">${vpImg(g.imagen, g.nombre)}</div>
     <div class="vp-nom">${vpEsc(g.nombre)}</div>
     <div class="vp-pre">${sinPrecio ? '<span class="vp-sub">Sin precio</span>' : (uno ? '' : 'Desde ') + money(desde) + (frac ? ' /' + vpUni(v) : '')}</div>
@@ -4057,7 +4075,7 @@ function vpQuitarUno(v){
   renderCarrito();
 }
 // ---- Fase 3: RESTAURANTE — mesas, comandas a cocina, pantalla de cocina y avisos al mesero ----
-state.rest = { comandas: [], tickets: [], visto: new Set(), init: false, timer: null, canal: null, pick: null };
+state.rest = { agotados: new Set(), comandas: [], tickets: [], visto: new Set(), init: false, timer: null, canal: null, pick: null };
 function restActivo(){ return !!state.esRestaurante && state.numMesas > 0; }
 function restMesa(){ return $('espera-nota').value.trim(); }
 function restSetMesa(n){ $('espera-nota').value = String(n); restPintarMesaActual(); }
@@ -4073,6 +4091,7 @@ function restAplicarModo(){
     try{
       state.rest.canal = sb.channel('comandas-' + state.sucursalId)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'comandas', filter: `sucursal_id=eq.${state.sucursalId}` }, ()=> restCargar())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'productos_agotados', filter: `sucursal_id=eq.${state.sucursalId}` }, ()=> restCargarAgotados())
         .subscribe();
     }catch(e){ console.error('Comandas en vivo:', e); }
   }
@@ -4091,6 +4110,7 @@ const restMin = c => Math.max(0, Math.floor((Date.now() - new Date(c.creado_en).
 const restMias = ()=> state.rest.comandas.filter(c=>c.usuario_id === (state.usuario && state.usuario.id));
 async function restCargar(){
   if(!restActivo() || !state.usuario || state.modoSinConexion) return;
+  restCargarAgotados();
   const { data, error } = await sb.from('comandas').select('*').eq('sucursal_id', state.sucursalId).in('estado', ['pendiente','lista']).order('creado_en', { ascending: true });
   if(error){ console.error('Comandas:', error); return; }
   const previas = state.rest.comandas;
@@ -4110,6 +4130,49 @@ async function restCargar(){
   if($('modal-vp-entregas').classList.contains('activo')) restPintarEntregas();
   if($('modal-vp-mesas').classList.contains('activo')) restPintarMesas();
 }
+// --- Agotados (los marca la cocina; valen solo para la sesión de caja en curso) ---
+const restEsAgotado = p => restActivo() && !!p && state.rest.agotados.has(p.productoId || p.id);
+function vpToast(msg){ const t = $('vp-toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(vpToast._t); vpToast._t = setTimeout(()=>{ t.style.display = 'none'; }, 3500); }
+async function restCargarAgotados(){
+  if(!state.sesionCaja) return;
+  const { data, error } = await sb.from('productos_agotados').select('producto_id').eq('sesion_caja_id', state.sesionCaja.id);
+  if(error){ console.error('Agotados:', error); return; }
+  const nuevo = new Set((data || []).map(x=>x.producto_id));
+  const cambio = nuevo.size !== state.rest.agotados.size || [...nuevo].some(x=>!state.rest.agotados.has(x));
+  state.rest.agotados = nuevo;
+  if(cambio){
+    if(state.posModo === 'visual' && $('pantalla-pos').classList.contains('activa')){ try{ vpRender(); }catch(e){} }
+    restPintarResumenAgotados();
+    if($('modal-vp-agotados').classList.contains('activo')) restPintarAgotados();
+  }
+}
+function restNombreProducto(id){ const v = state.catalogo.find(x=>x.productoId === id); return v ? (v.productoNombre || v.nombre) : 'Producto'; }
+function restPintarResumenAgotados(){
+  const n = [...state.rest.agotados].map(restNombreProducto);
+  const el = $('cocina-agotados-resumen'); if(el) el.textContent = n.length ? '🚫 Agotado hoy: ' + n.join(', ') : '';
+}
+function restAbrirAgotados(){ $('agotados-buscar').value = ''; $('agotados-error').innerHTML = ''; $('modal-vp-agotados').classList.add('activo'); restPintarAgotados(); }
+function restPintarAgotados(){
+  const q = $('agotados-buscar').value.trim().toLowerCase();
+  const grupos = vpAgrupar().filter(g=>g.variantes.some(v=>!v.esCombo || true));
+  const lista = grupos.filter(g=> !q || g.nombre.toLowerCase().includes(q)).sort((a,b)=> (state.rest.agotados.has(b.id) - state.rest.agotados.has(a.id)) || a.nombre.localeCompare(b.nombre, 'es', { sensitivity:'base' })).slice(0, 80);
+  $('agotados-lista').innerHTML = lista.length ? lista.map(g=>{ const on = state.rest.agotados.has(g.id);
+    return `<div class="ag-fila ${on ? 'ag-on' : ''}"><span class="ag-n">${domEsc(g.nombre)}${on ? ' — <span style="color:#b91c1c;">AGOTADO</span>' : ''}</span>
+      <button type="button" class="${on ? 'btn-primario' : 'btn-peligro'}" data-p="${domEsc(String(g.id))}" data-on="${on ? 1 : 0}">${on ? '✔ Ya hay' : '🚫 Se acabó'}</button></div>`; }).join('') : '<p class="nota">Sin resultados.</p>';
+  $('agotados-lista').querySelectorAll('button[data-p]').forEach(b=> b.addEventListener('click', ()=> restAlternarAgotado(b.dataset.p, b.dataset.on === '1', b)));
+}
+async function restAlternarAgotado(productoId, estabaAgotado, btn){
+  $('agotados-error').innerHTML = ''; btn.disabled = true;
+  let error;
+  if(estabaAgotado) ({ error } = await sb.from('productos_agotados').delete().eq('sesion_caja_id', state.sesionCaja.id).eq('producto_id', productoId));
+  else ({ error } = await sb.from('productos_agotados').insert({ empresa_id: state.empresaId, sucursal_id: state.sucursalId, sesion_caja_id: state.sesionCaja.id, producto_id: productoId, marcado_por: state.usuario.id }));
+  if(error && !/duplicate|unique/i.test(error.message || '')){ $('agotados-error').innerHTML = `<div class="msg-error">${mensajeErrorAmigable(error)}</div>`; btn.disabled = false; return; }
+  await restCargarAgotados(); restPintarAgotados();
+}
+$('cocina-agotados').addEventListener('click', restAbrirAgotados);
+$('agotados-salir').addEventListener('click', ()=> $('modal-vp-agotados').classList.remove('activo'));
+$('agotados-buscar').addEventListener('input', restPintarAgotados);
+
 function restPintarContadores(){
   const pend = state.rest.comandas.filter(c=>c.estado === 'pendiente').length, mias = restMias().filter(c=>c.estado === 'lista').length;
   $('btn-cocina').textContent = pend ? `👨‍🍳 Cocina (${pend})` : '👨‍🍳 Cocina';
