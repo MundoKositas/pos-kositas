@@ -893,7 +893,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.12.007';
+const APP_VERSION = '1.12.008';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -2418,6 +2418,7 @@ async function cargarCatalogo(){
         productoId: v.producto.id, productoNombre: v.producto.nombre, lineaId: v.producto.linea_articulo_id || null,
         nombreVariante: (v.nombre_variante && v.nombre_variante !== 'Único') ? v.nombre_variante : '',
         imagen: v.imagen_url || v.producto.imagen_url || null,
+        productoImagen: v.producto.imagen_url || null,
         nombre: v.producto.nombre + (v.nombre_variante && v.nombre_variante !== 'Único' ? ' - ' + v.nombre_variante : ''),
         preciosPorLista,
         precio: preciosPorLista[state.listaPrecioId] ?? null,
@@ -3850,7 +3851,8 @@ function vpAgrupar(){
   const alfa = (a,b)=> String(a).localeCompare(String(b), 'es', { sensitivity:'base', numeric:true });
   m.forEach(g=>{
     g.variantes.sort((a,b)=> alfa(a.nombreVariante||a.nombre, b.nombreVariante||b.nombre));
-    g.imagen = (g.variantes.find(x=>x.imagen) || {}).imagen || null;
+    // la foto principal del producto (la del catálogo); si no tiene, la de la primera variante con foto
+    g.imagen = (g.variantes.find(x=>x.productoImagen) || {}).productoImagen || (g.variantes.find(x=>x.imagen) || {}).imagen || null;
   });
   return Array.from(m.values()).sort((a,b)=> alfa(a.nombre, b.nombre));
 }
