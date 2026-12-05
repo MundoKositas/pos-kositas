@@ -157,14 +157,14 @@
 .vp-var-r button{width:44px;height:40px;border-radius:9px;border:1px solid #cfd8d2;background:#f4f6f5;font-size:1.2rem;font-weight:700;cursor:pointer;}
 .vp-var-r button.vp-mas{background:var(--verde);color:#fff;border-color:var(--verde);}
 @media (min-width:1280px) and (min-height:601px){
-  #pantalla-pos.pos-visual > .fila > .col:first-child{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:14px;overflow:hidden;}
+  #pantalla-pos.pos-visual > .fila > .col:first-child{display:grid;grid-template-columns:minmax(0,1fr) minmax(460px,1fr);grid-template-rows:minmax(0,1fr);gap:14px;overflow:hidden;}
   #pantalla-pos.pos-visual > .fila > .col:first-child > .card:first-child{grid-column:1;grid-row:1;overflow:auto;min-height:0;}
   #pantalla-pos.pos-visual > .fila > .col:first-child > .card:last-child{grid-column:2;grid-row:1;margin-top:0 !important;min-height:0;}
   #pantalla-pos.pos-visual .vp-grid{max-height:none;height:calc(100vh - 340px);min-height:260px;}
 }
 /* v1.12.001: columna derecha más angosta en modo visual (más espacio para los mosaicos) */
 @media (min-width:900px) and (min-height:601px){
-  #pantalla-pos.pos-visual > .fila > .col:last-child{flex:0 0 clamp(290px,20vw,360px);}
+  #pantalla-pos.pos-visual > .fila > .col:last-child{flex:0 0 clamp(250px,16vw,300px) !important;}
 }
 /* Celular / pantalla baja: el encabezado NO se queda fijo (no tapa la pantalla) y aparece la barra inferior de cobro. */
 .vp-barra-mov{display:none;}
@@ -861,7 +861,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.12.002';
+const APP_VERSION = '1.12.003';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
