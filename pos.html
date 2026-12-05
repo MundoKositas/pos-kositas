@@ -843,7 +843,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.12.000';
+const APP_VERSION = '1.12.001';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -2410,7 +2410,7 @@ async function cargarCatalogo(){
   // precio simplemente no aparecía en el POS hasta que se le asignara un precio en el Catálogo — el
   // filtro se quitó para que aparezca de inmediato y dispare la captura de precio de emergencia.
   recalcularStockCombos();
-  if(state.posModoEmpresa === 'visual'){ if(state.posModo === 'visual') await vpCargarEstructura(); vpAplicarModo(); }
+  if(state.posModoEmpresa === 'visual'){ try{ if(state.posModo === 'visual') await vpCargarEstructura(); vpAplicarModo(); }catch(e){ console.error('POS visual:', e); } }
 }
 // Ronda 55: el stock "vendible" de un combo no es una existencia propia — es lo máximo que se puede
 // armar con el stock actual de sus componentes: min(piso(existencia_componente / cantidad_receta)).
@@ -2448,7 +2448,7 @@ function comboDisponibleEnPos(p){ return comboVigente(p) && comboHabilitadoParaL
 // ticket (state.listaPrecioId) — se llama cada vez que cambia el selector "Lista de precios" de arriba.
 function recalcularPreciosCatalogo(){
   state.catalogo.forEach(p=>{ p.precio = p.preciosPorLista[state.listaPrecioId] ?? null; });
-  if(typeof vpRender === 'function' && state.posModo === 'visual') vpRender();
+  if(typeof vpRender === 'function' && state.posModo === 'visual'){ try{ vpRender(); }catch(e){ console.error('POS visual:', e); } }
 }
 $('btn-actualizar-catalogo').addEventListener('click', async ()=>{ await cargarCatalogo(); renderResultados(buscarInput.value.trim()); renderCarrito(); });
 
@@ -3762,10 +3762,11 @@ function mostrarTicket(ventaId, venta, desglose, folioProvisional){
 // lector de código de barras siguen funcionando. Cada variante (color/talla) sigue siendo un artículo del catálogo.
 state.vp = { cats: [], lins: [], catId: null, linId: null, grupos: [] };
 const VP_TODAS = '_todas', VP_OTROS = '_otros';
+const vpEsc = t=>String(t ?? '').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function vpColor(txt){ let h = 0; String(txt||'').split('').forEach(c=>{ h = (h*31 + c.charCodeAt(0)) % 360; }); return `hsl(${h},42%,48%)`; }
 function vpImg(url, nombre, extra){
-  return url ? `<img src="${esc(url)}" alt="" loading="lazy">`
-             : `<span style="color:#fff;">${esc(String(nombre||'?').trim().charAt(0).toUpperCase())}</span>`;
+  return url ? `<img src="${vpEsc(url)}" alt="" loading="lazy">`
+             : `<span style="color:#fff;">${vpEsc(String(nombre||'?').trim().charAt(0).toUpperCase())}</span>`;
 }
 async function vpCargarEstructura(){
   try{
@@ -3824,9 +3825,9 @@ function vpRender(){
   const hayNiveles = !(autoCat && autoLin) && !(autoCat && !lineasCat.length);
   if(catId || linId){
     if(!autoCat) migas.push(`<button type="button" data-vp="inicio">🏠 Inicio</button>`);
-    if(catId && !autoCat) migas.push(`<button type="button" ${linId && !autoLin ? 'data-vp="cat"' : 'class="vp-crumb-act"'}>${esc(nombreCat||'')}</button>`);
-    if(linId && !autoLin) migas.push(`<button type="button" class="vp-crumb-act">${esc(nombreLin||'')}</button>`);
-    if(autoCat && catId && linId && !autoLin) migas.push(`<button type="button" data-vp="cat">⬅ ${esc(nombreCat||'')}</button>`);
+    if(catId && !autoCat) migas.push(`<button type="button" ${linId && !autoLin ? 'data-vp="cat"' : 'class="vp-crumb-act"'}>${vpEsc(nombreCat||'')}</button>`);
+    if(linId && !autoLin) migas.push(`<button type="button" class="vp-crumb-act">${vpEsc(nombreLin||'')}</button>`);
+    if(autoCat && catId && linId && !autoLin) migas.push(`<button type="button" data-vp="cat">⬅ ${vpEsc(nombreCat||'')}</button>`);
   }
   bar.innerHTML = migas.join('') || '<span class="vp-sub">Toca una foto para agregar al carrito.</span>';
   bar.querySelectorAll('[data-vp]').forEach(b=> b.addEventListener('click', ()=>{
@@ -3834,9 +3835,9 @@ function vpRender(){
     vpRender();
   }));
   // Contenido
-  const navTile = (tipo, id, nombre, url, n)=>`<div class="vp-tile" data-nav="${tipo}" data-id="${esc(id)}" role="button" tabindex="0">
+  const navTile = (tipo, id, nombre, url, n)=>`<div class="vp-tile" data-nav="${tipo}" data-id="${vpEsc(id)}" role="button" tabindex="0">
     <div class="vp-img" style="background:${url ? '#f4f6f5' : vpColor(nombre)}">${vpImg(url, nombre)}</div>
-    <div class="vp-nom">${esc(nombre)}</div><div class="vp-sub">${n} artículo${n===1?'':'s'}</div></div>`;
+    <div class="vp-nom">${vpEsc(nombre)}</div><div class="vp-sub">${n} artículo${n===1?'':'s'}</div></div>`;
   let html = '';
   if(!catId){
     html = catsCon.map(c=> navTile('cat', c.id, c.nombre, c.imagen_url, state.vp.grupos.filter(g=>g._cat===c.id).length)).join('')
@@ -3874,12 +3875,12 @@ function vpTileProducto(g){
   const desde = precios.length ? Math.min(...precios) : 0;
   const hayExistencia = g.variantes.some(x=>x.esServicio || x.stock > 0);
   const sub = uno ? (v.esServicio ? 'servicio' : (v.stock > 0 ? `Existencia: ${v.stock}` : 'Sin existencia')) : `${g.variantes.length} opciones`;
-  return `<div class="vp-tile ${hayExistencia ? '' : 'vp-sin'}" data-p="${esc(String(g.id))}" role="button" tabindex="0">
+  return `<div class="vp-tile ${hayExistencia ? '' : 'vp-sin'}" data-p="${vpEsc(String(g.id))}" role="button" tabindex="0">
     <span class="vp-badge"></span>
     <div class="vp-img" style="background:${g.imagen ? '#f4f6f5' : vpColor(g.nombre)}">${vpImg(g.imagen, g.nombre)}</div>
-    <div class="vp-nom">${esc(g.nombre)}</div>
+    <div class="vp-nom">${vpEsc(g.nombre)}</div>
     <div class="vp-pre">${sinPrecio ? '<span class="vp-sub">Sin precio</span>' : (uno ? '' : 'Desde ') + money(desde)}</div>
-    <div class="vp-sub">${esc(sub)}</div>
+    <div class="vp-sub">${vpEsc(sub)}</div>
     ${uno ? '<div class="vp-step"><button type="button" class="vp-menos" aria-label="Quitar uno">−</button><button type="button" class="vp-mas" aria-label="Agregar uno">+</button></div>' : ''}
   </div>`;
 }
@@ -3918,13 +3919,13 @@ function vpPintarVariantes(){
   });
   let html = '';
   grupos.forEach((gr, col)=>{
-    if(col) html += `<div class="vp-var-g">${gr.img ? `<img src="${esc(gr.img)}" alt="">` : `<span class="vp-mini" style="background:${vpColor(col)}"></span>`}<span>${esc(col)}</span></div>`;
+    if(col) html += `<div class="vp-var-g">${gr.img ? `<img src="${vpEsc(gr.img)}" alt="">` : `<span class="vp-mini" style="background:${vpColor(col)}"></span>`}<span>${vpEsc(col)}</span></div>`;
     gr.filas.forEach(({v, etq})=>{
       const q = vpCantidadDe(v.varianteId);
       const ex = v.esServicio ? '' : (v.stock > 0 ? `Existencia: ${v.stock}` : 'Sin existencia');
       html += `<div class="vp-var-r" data-v="${v.varianteId}">
-        ${!col && v.imagen ? `<img src="${esc(v.imagen)}" alt="" style="width:44px;height:44px;border-radius:8px;object-fit:cover;">` : ''}
-        <div class="vp-var-n">${esc(etq)}<small>${v.precio === null ? 'Sin precio en esta lista' : money(precioMostrar(v))}${ex ? ' · ' + ex : ''}</small></div>
+        ${!col && v.imagen ? `<img src="${vpEsc(v.imagen)}" alt="" style="width:44px;height:44px;border-radius:8px;object-fit:cover;">` : ''}
+        <div class="vp-var-n">${vpEsc(etq)}<small>${v.precio === null ? 'Sin precio en esta lista' : money(precioMostrar(v))}${ex ? ' · ' + ex : ''}</small></div>
         <button type="button" class="vp-menos" ${q>0?'':'disabled'} aria-label="Quitar uno">−</button><span class="vp-var-q">${q % 1 ? q.toFixed(2) : q}</span><button type="button" class="vp-mas" aria-label="Agregar uno">+</button>
       </div>`;
     });
