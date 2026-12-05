@@ -539,7 +539,7 @@ body.rol-solo-cocina #btn-tickets-espera, body.rol-solo-cocina #btn-mesas-hdr, b
 </div>
 <div class="modal-fondo" id="modal-vp-mesas">
   <div class="modal" style="max-width:980px;max-height:92vh;overflow:auto;">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h2 id="mesas-titulo" style="margin:0;">🍽 Mesas</h2><button class="btn-gris" id="mesas-salir">Salir</button></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h2 id="mesas-titulo" style="margin:0;">🍽 Mesas</h2><span style="display:flex;gap:6px;"><button class="btn-secundario" id="mesas-mover">🔀 Cambiar / juntar</button><button class="btn-gris" id="mesas-salir">Salir</button></span></div>
     <p class="nota" id="mesas-ayuda" style="margin:6px 0 10px;"></p>
     <div id="mesas-grid" class="mesa-grid"></div>
     <div id="mesas-error"></div>
@@ -973,7 +973,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.15.006';
+const APP_VERSION = '1.16.001';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -2034,7 +2034,7 @@ async function seleccionarSucursalCaja(sucursal, caja){
   } else if(!state.roles.some(r=>ROLES_CAJA_PLENO.includes(r))){
     // Mesero / Cocina: nunca abren caja; entran a la sesión que ya abrió el cajero.
     await sb.auth.signOut();
-    mostrarError('La caja todavía no está abierta. Pide al cajero que la abra y vuelve a entrar.');
+    mostrarError(`🔒 La caja ${state.cajaNombre ? '“' + state.cajaNombre + '” ' : ''}todavía no está abierta, por eso no puedes entrar. Avisa al cajero para que la abra y vuelve a iniciar sesión.`);
   } else {
     $('abrir-caja-info').textContent = `${state.empresaNombre} · ${sucursal.nombre} · ${caja.nombre}`;
     mostrarPantalla('pantalla-abrir-caja');
@@ -3065,7 +3065,7 @@ function renderCarrito(){
     btn.addEventListener('click', ()=>abrirEditarLinea(Number(btn.dataset.idx)));
   });
   body.querySelectorAll('.quitar').forEach(btn=>{
-    btn.addEventListener('click', ()=>{ const l = state.carrito[Number(btn.dataset.idx)]; if(!restPuedeQuitarEnviado(l)) return; state.carrito.splice(Number(btn.dataset.idx),1); renderCarrito(); });
+    btn.addEventListener('click', async ()=>{ const l = state.carrito[Number(btn.dataset.idx)]; if(!(await restPuedeQuitarEnviado(l))) return; const i = state.carrito.indexOf(l); if(i < 0) return; state.carrito.splice(i,1); renderCarrito(); if(Number(l.enviado) > 0) restAvisarCancelacion(l.nombre, Number(l.enviado)); });
   });
   if(_crecio){ const ts = body.closest('.tabla-scroll'); if(ts) ts.scrollTop = ts.scrollHeight; }
   recalcularTotales();
@@ -4077,7 +4077,17 @@ function vpQuitarUno(v){
   if(!v) return;
   const i = state.carrito.findIndex(l=>l.varianteId===v.varianteId && !l.esEnvio); if(i < 0) return;
   const l = state.carrito[i];
-  if(Number(l.enviado) > 0 && Number(l.cantidad) - 1 < Number(l.enviado) - 0.0005 && !restPuedeQuitarEnviado(l)) return;
+  if(Number(l.enviado) > 0 && Number(l.cantidad) - 1 < Number(l.enviado) - 0.0005){
+    restPuedeQuitarEnviado(l).then(ok=>{
+      if(!ok) return;
+      const j = state.carrito.indexOf(l); if(j < 0) return;
+      const quitado = v.fraccionable ? Number(l.enviado) : Math.min(1, Number(l.enviado));
+      if(v.fraccionable){ state.carrito.splice(j, 1); }
+      else { l.cantidad = Math.round((l.cantidad - 1) * 1000) / 1000; l.enviado = Math.min(Number(l.enviado), Math.max(0, l.cantidad)); if(l.cantidad <= 0.0005) state.carrito.splice(j, 1); }
+      renderCarrito(); restAvisarCancelacion(l.nombre, quitado);
+    });
+    return;
+  }
   if(v.fraccionable){ state.carrito.splice(i, 1); renderCarrito(); return; } // por peso: el 🗑 quita la línea completa
   l.cantidad = Math.round((l.cantidad - 1) * 1000) / 1000;
   if(l.cantidad <= 0.0005) state.carrito.splice(i, 1);
@@ -4178,6 +4188,11 @@ async function restAlternarAgotado(productoId, estabaAgotado, btn){
   if(error && !/duplicate|unique/i.test(error.message || '')){ $('agotados-error').innerHTML = `<div class="msg-error">${mensajeErrorAmigable(error)}</div>`; btn.disabled = false; return; }
   await restCargarAgotados(); restPintarAgotados();
 }
+$('mesas-mover').addEventListener('click', ()=>{
+  if(state.rest.mover){ state.rest.mover = null; $('mesas-mover').classList.remove('btn-primario'); $('mesas-ayuda').textContent = 'Naranja = mesa con cuenta. Verde = libre. Toca una mesa con cuenta para retomarla, o una libre para empezar un pedido.'; return; }
+  state.rest.mover = { origen: null }; $('mesas-mover').classList.add('btn-primario'); $('mesas-error').innerHTML = '';
+  $('mesas-ayuda').textContent = 'Toca la mesa ORIGEN (la que tiene la cuenta). Vuelve a tocar “Cambiar / juntar” para cancelar.';
+});
 $('cocina-agotados').addEventListener('click', restAbrirAgotados);
 $('agotados-salir').addEventListener('click', ()=> $('modal-vp-agotados').classList.remove('activo'));
 $('agotados-buscar').addEventListener('input', restPintarAgotados);
@@ -4210,15 +4225,28 @@ function aplicarVistaPorRol(){
 }
 const restLimitado = ()=> document.body.classList.contains('rol-limitado');
 // ¿Se puede quitar/cancelar algo que ya se mandó a cocina?  Mesero: no. Cajero/gerente: sí, confirmando.
-function restPuedeQuitarEnviado(l){
+// Quitar algo que ya está en cocina: confirma y pide PIN de un supervisor (salvo que quien opera ya tenga ese permiso).
+async function restConfirmarConPin(msg, etiqueta){
+  if(!confirm(msg)) return false;
+  if(tienePermiso('pos.cancelar_venta')) return true;
+  const r = await pedirAutorizacionSupervisor('pos.cancelar_venta', etiqueta);
+  return !!r;
+}
+async function restPuedeQuitarEnviado(l){
   if(!restActivo() || !(Number(l && l.enviado) > 0)) return true;
-  if(restLimitado()){ alert('Ese platillo ya se envió a cocina. Pide a un cajero o gerente que lo quite.'); return false; }
-  return confirm('Ese platillo ya se envió a cocina. ¿Quitarlo de todos modos?');
+  return await restConfirmarConPin('Ese platillo ya se envió a cocina. ¿Quitarlo de todos modos?', 'quitar un platillo ya enviado a cocina');
+}
+// Cocina ve una tarjeta "CANCELADO" para no preparar (o tirar) lo que ya no se va a entregar.
+async function restAvisarCancelacion(nombre, cantidad){
+  const mesa = restMesa(); if(!restActivo() || !mesa || !(cantidad > 0)) return;
+  const { error } = await sb.from('comandas').insert({ empresa_id: state.empresaId, sucursal_id: state.sucursalId, mesa, usuario_id: state.usuario.id, usuario_nombre: state.usuario.nombre, items: [{ nombre: '❌ CANCELADO: ' + nombre, cantidad, nota: 'No preparar' }] });
+  if(error) console.error('Aviso de cancelación:', error); else restCargar();
 }
 
 // --- Mesas ---
 async function restAbrirMesas(pick, ocupadas){
-  state.rest.pick = pick || null; state.rest.pickOcupada = !!ocupadas;
+  state.rest.pick = pick || null; state.rest.pickOcupada = !!ocupadas; state.rest.mover = null;
+  if($('mesas-mover')){ $('mesas-mover').style.display = pick ? 'none' : ''; $('mesas-mover').classList.remove('btn-primario'); }
   $('mesas-error').innerHTML = '';
   $('mesas-titulo').textContent = pick ? '🪑 Elige la mesa' : '🍽 Mesas';
   $('mesas-ayuda').textContent = pick ? (ocupadas ? 'Toca la mesa. Si ya tiene cuenta (naranja), los productos nuevos se agregan a esa cuenta.' : 'Toca el número de una mesa libre.') : 'Naranja = mesa con cuenta. Verde = libre. Toca una mesa con cuenta para retomarla, o una libre para empezar un pedido.';
@@ -4254,6 +4282,7 @@ function restPintarMesas(){
   g.querySelectorAll('.mesa-t').forEach(b=> b.addEventListener('click', ()=> restClicMesa(b.dataset.m)));
 }
 async function restClicMesa(k){
+  if(state.rest.mover) return restClicMover(k);
   if(k === '__T'){ k = await restSiguienteTurno(); }
   const ticket = state.rest.tickets.find(t=>String(t.nota || '').trim() === k);
   const enPantalla = state.carrito.length > 0 && restMesa() === k;
@@ -4333,6 +4362,53 @@ async function vpEnviarComanda(imprimir){
 }
 // Restaurante: al enviar a cocina la cuenta queda RETENIDA sola (ticket en espera de la mesa) y la pantalla queda
 // libre. Si la mesa ya tenía cuenta abierta, lo nuevo se suma a ella sin tener que abrirla.
+function restFusionarCarritos(viejo, nuevo){
+  const lineas = (viejo.lineas || []).map(l=>({ ...l }));
+  (nuevo.lineas || []).forEach(n=>{
+    const m = lineas.find(l=>l.varianteId === n.varianteId && (l.nota || null) === (n.nota || null) && !l.descuentoTipo && !n.descuentoTipo && l.precioManual == null && n.precioManual == null);
+    if(m){ m.cantidad = Number(m.cantidad) + Number(n.cantidad); m.enviado = Number(m.enviado || 0) + Number(n.enviado || 0); }
+    else lineas.push({ ...n });
+  });
+  const carrito = { ...viejo, lineas, total: redondear2(Number(viejo.total || 0) + Number(nuevo.total || 0)) };
+  delete carrito.enUso;
+  return carrito;
+}
+// Cambia una cuenta (y sus pedidos en cocina) de mesa; si la mesa destino ya tiene cuenta, las junta.
+async function restMoverMesa(origen, destino){
+  const q = n=> sb.from('ventas_en_espera').select('id, carrito').eq('sucursal_id', state.sucursalId).eq('nota', n).order('creado_en', { ascending: true }).limit(1);
+  const [{ data: a, error: e1 }, { data: b, error: e2 }] = await Promise.all([q(origen), q(destino)]);
+  if(e1 || e2) throw (e1 || e2);
+  const tO = a && a[0], tD = b && b[0];
+  if(tO && tD){
+    const { error } = await sb.from('ventas_en_espera').update({ carrito: restFusionarCarritos(tD.carrito || {}, tO.carrito || {}) }).eq('id', tD.id);
+    if(error) throw error;
+    const { error: eDel } = await sb.from('ventas_en_espera').delete().eq('id', tO.id);
+    if(eDel) throw eDel;
+  } else if(tO){
+    const { error } = await sb.from('ventas_en_espera').update({ nota: destino }).eq('id', tO.id);
+    if(error) throw error;
+  }
+  const { error: eC } = await sb.from('comandas').update({ mesa: destino }).eq('sucursal_id', state.sucursalId).eq('mesa', origen).in('estado', ['pendiente','lista']);
+  if(eC) throw eC;
+}
+async function restClicMover(k){
+  const m = state.rest.mover, err = $('mesas-error'); err.innerHTML = '';
+  if(k === '__T'){ err.innerHTML = '<div class="msg-error">Elige una mesa numerada o un turno existente.</div>'; return; }
+  if(state.carrito.length && (restMesa() === k || restMesa() === m.origen)){ err.innerHTML = '<div class="msg-error">Hay una venta en pantalla con esa mesa. Ponla en espera o envíala a cocina primero.</div>'; return; }
+  if(!m.origen){
+    const hay = state.rest.tickets.some(t=>String(t.nota || '').trim() === k) || state.rest.comandas.some(c=>c.mesa === k);
+    if(!hay){ err.innerHTML = '<div class="msg-error">Esa mesa no tiene cuenta. Toca una mesa con cuenta (naranja).</div>'; return; }
+    m.origen = k; $('mesas-ayuda').textContent = `Mesa ${k} → toca la mesa DESTINO (si ya tiene cuenta, se juntan).`; return;
+  }
+  if(k === m.origen){ err.innerHTML = '<div class="msg-error">Elige una mesa distinta.</div>'; return; }
+  const juntar = state.rest.tickets.some(t=>String(t.nota || '').trim() === k);
+  if(juntar && !confirm(`La mesa ${k} ya tiene cuenta. ¿Juntar la ${m.origen} con la ${k}?`)) return;
+  try{
+    await restMoverMesa(m.origen, k);
+  }catch(e){ console.error(e); err.innerHTML = `<div class="msg-error">No se pudo mover: ${mensajeErrorAmigable(e)}</div>`; return; }
+  state.rest.mover = null; $('mesas-mover').classList.remove('btn-primario');
+  state.rest.tickets = await cargarTicketsEspera(); await restCargar(); restAbrirMesas();
+}
 async function restRetenerAuto(mesa){
   try{
     const p = payloadTicketEspera();
@@ -4344,14 +4420,7 @@ async function restRetenerAuto(mesa){
       const { data: ex, error: eB } = await sb.from('ventas_en_espera').select('id, carrito').eq('sucursal_id', state.sucursalId).eq('nota', mesa).order('creado_en', { ascending: true }).limit(1);
       if(eB) throw eB;
       if(ex && ex.length){
-        const viejo = ex[0].carrito || {}, lineas = [...(viejo.lineas || [])];
-        p.carrito.lineas.forEach(n=>{
-          const m = lineas.find(l=>l.varianteId === n.varianteId && (l.nota || null) === (n.nota || null) && !l.descuentoTipo && !n.descuentoTipo && l.precioManual == null && n.precioManual == null);
-          if(m){ m.cantidad = Number(m.cantidad) + Number(n.cantidad); m.enviado = Number(m.enviado || 0) + Number(n.enviado || 0); }
-          else lineas.push(n);
-        });
-        const carrito = { ...viejo, lineas, total: redondear2(Number(viejo.total || 0) + Number(p.carrito.total || 0)) };
-        delete carrito.enUso;
+        const carrito = restFusionarCarritos(ex[0].carrito || {}, p.carrito);
         ({ error } = await sb.from('ventas_en_espera').update({ carrito }).eq('id', ex[0].id));
       } else ({ error } = await sb.from('ventas_en_espera').insert(p));
     }
@@ -4407,7 +4476,11 @@ function restPintarCocina(){
   });
 }
 async function restLiberar(id){
-  const { error } = await sb.from('comandas').update({ estado: 'lista', lista_en: new Date().toISOString() }).eq('id', id).eq('estado', 'pendiente');
+  const c = state.rest.comandas.find(x=>x.id === id);
+  const soloAviso = c && (c.items || []).length && (c.items || []).every(i=>String(i.nombre || '').startsWith('❌ CANCELADO'));
+  // Un aviso de cancelación solo se "enterado": no le llega alerta al mesero.
+  const cambios = soloAviso ? { estado: 'entregada', lista_en: new Date().toISOString(), entregada_en: new Date().toISOString() } : { estado: 'lista', lista_en: new Date().toISOString() };
+  const { error } = await sb.from('comandas').update(cambios).eq('id', id).eq('estado', 'pendiente');
   if(error){ console.error(error); alert('No se pudo liberar: ' + mensajeErrorAmigable(error)); }
   restCargar();
 }
@@ -5159,8 +5232,7 @@ async function cancelarTicketEspera(id){
     const mesa = String(tk.nota || '').trim();
     const yaEnCocina = (tk.carrito?.lineas || []).some(l=>Number(l.enviado) > 0) || state.rest.comandas.some(c=>c.mesa === mesa);
     if(yaEnCocina){
-      if(restLimitado()){ $('te-error').innerHTML = '<div class="msg-error">Esta mesa ya tiene pedidos enviados a cocina. Pide a un cajero o gerente que la cancele.</div>'; return; }
-      if(!confirm(`La mesa ${mesa} ya tiene pedidos enviados a cocina.\n\n¿Cancelar la cuenta de todos modos? Se avisará a cocina y no se puede deshacer.`)) return;
+      if(!(await restConfirmarConPin(`La mesa ${mesa} ya tiene pedidos enviados a cocina.\n\n¿Cancelar la cuenta de todos modos? Se avisará a cocina y no se puede deshacer.`, 'cancelar una cuenta con pedidos en cocina'))) return;
       mesaEnviada = mesa;
     }
   }
