@@ -95,7 +95,7 @@
   }
   /* v1.9.013: en pantalla de venta (escritorio/tablet horizontal) el encabezado y los menús quedan fijos,
      la columna de Cobro no se mueve y solo se desplaza la lista de artículos del carrito. */
-  @media (min-width:900px){
+  @media (min-width:900px) and (min-height:601px){
     /* v1.9.015: aprovechar todo el ancho de pantalla: carrito ancho, columna de cobro fija a la derecha. */
     #pantalla-pos{max-width:none;padding:10px 14px;}
     #pantalla-pos > .fila{gap:14px;}
@@ -156,12 +156,29 @@
 .vp-var-r .vp-var-q{min-width:26px;text-align:center;font-weight:700;}
 .vp-var-r button{width:44px;height:40px;border-radius:9px;border:1px solid #cfd8d2;background:#f4f6f5;font-size:1.2rem;font-weight:700;cursor:pointer;}
 .vp-var-r button.vp-mas{background:var(--verde);color:#fff;border-color:var(--verde);}
-@media (min-width:1280px){
-  #pantalla-pos.pos-visual > .fila > .col:first-child{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:14px;overflow:hidden;}
+@media (min-width:1280px) and (min-height:601px){
+  #pantalla-pos.pos-visual > .fila > .col:first-child{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:14px;overflow:hidden;}
   #pantalla-pos.pos-visual > .fila > .col:first-child > .card:first-child{grid-column:1;grid-row:1;overflow:auto;min-height:0;}
   #pantalla-pos.pos-visual > .fila > .col:first-child > .card:last-child{grid-column:2;grid-row:1;margin-top:0 !important;min-height:0;}
   #pantalla-pos.pos-visual .vp-grid{max-height:none;height:calc(100vh - 340px);min-height:260px;}
 }
+/* v1.12.001: columna derecha más angosta en modo visual (más espacio para los mosaicos) */
+@media (min-width:900px) and (min-height:601px){
+  #pantalla-pos.pos-visual > .fila > .col:last-child{flex:0 0 clamp(290px,20vw,360px);}
+}
+/* Celular / pantalla baja: el encabezado NO se queda fijo (no tapa la pantalla) y aparece la barra inferior de cobro. */
+.vp-barra-mov{display:none;}
+@media (max-width:899px), (max-height:600px){
+  header{position:static;}
+  #pantalla-pos.pos-visual{padding-bottom:78px;}
+  #pantalla-pos.pos-visual .vp-grid{max-height:none;overflow:visible;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));}
+  #pantalla-pos.pos-visual .vp-barra-mov{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:50;gap:8px;align-items:center;padding:8px 12px;background:#fff;border-top:1px solid #cfd8d2;box-shadow:0 -2px 8px rgba(0,0,0,.12);}
+  .vp-barra-mov .vp-bm-tot{flex:1;min-width:0;line-height:1.15;font-size:.8rem;color:#5b665f;}
+  .vp-barra-mov .vp-bm-tot strong{display:block;font-size:1.15rem;color:#111;}
+  .vp-barra-mov button{font:inherit;font-weight:700;min-height:44px;min-width:46px;padding:0 12px;border-radius:10px;border:1px solid var(--verde);background:#fff;color:var(--verde);cursor:pointer;}
+  .vp-barra-mov button.vp-bm-cobrar{background:var(--verde);color:#fff;}
+}
+.vp-img img.vp-logo{object-fit:contain;padding:16%;opacity:.5;box-sizing:border-box;}
 </style>
 </head>
 <body>
@@ -249,6 +266,7 @@
 
 <!-- POS -->
 <div class="pantalla" id="pantalla-pos">
+  <div class="vp-barra-mov" id="vp-barra-mov"><button type="button" id="vp-bm-subir" aria-label="Ir a productos">▲</button><div class="vp-bm-tot"><span id="vp-bm-piezas">0 piezas</span><strong id="vp-bm-total">$0.00</strong></div><button type="button" id="vp-bm-carrito" aria-label="Ver carrito">🛒</button><button type="button" class="vp-bm-cobrar" id="vp-bm-cobrar">Cobrar ▸</button></div>
   <div class="fila">
     <div class="col" style="flex:1.4;">
       <div class="card">
@@ -843,7 +861,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.12.001';
+const APP_VERSION = '1.12.002';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -3765,9 +3783,11 @@ const VP_TODAS = '_todas', VP_OTROS = '_otros';
 const vpEsc = t=>String(t ?? '').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function vpColor(txt){ let h = 0; String(txt||'').split('').forEach(c=>{ h = (h*31 + c.charCodeAt(0)) % 360; }); return `hsl(${h},42%,48%)`; }
 function vpImg(url, nombre, extra){
-  return url ? `<img src="${vpEsc(url)}" alt="" loading="lazy">`
-             : `<span style="color:#fff;">${vpEsc(String(nombre||'?').trim().charAt(0).toUpperCase())}</span>`;
+  if(url) return `<img src="${vpEsc(url)}" alt="" loading="lazy">`;
+  if(state.logoUrl) return `<img class="vp-logo" src="${vpEsc(state.logoUrl)}" alt="" loading="lazy">`;
+  return `<span style="color:#fff;">${vpEsc(String(nombre||'?').trim().charAt(0).toUpperCase())}</span>`;
 }
+function vpBg(url, nombre){ return (url || state.logoUrl) ? '#f4f6f5' : vpColor(nombre); }
 async function vpCargarEstructura(){
   try{
     const [c, l] = await Promise.all([
@@ -3811,6 +3831,13 @@ function vpRender(){
   const bar = $('vp-bar'), grid = $('vp-grid'); if(!bar || !grid) return;
   state.vp.grupos = vpAgrupar();
   const { catsCon, linsDe } = vpEstructura();
+  // Imagen de categoría/línea: la propia; si no tiene, la de su primera línea/producto con imagen; si no, el logo.
+  const imgDe = (g)=> (g.find(x=>x.imagen) || {}).imagen || null;
+  catsCon.forEach(c=>{
+    const gs = state.vp.grupos.filter(x=>x._cat===c.id);
+    c._img = c.imagen_url || (linsDe(c.id).find(l=>l.imagen_url) || {}).imagen_url || imgDe(gs);
+  });
+  const imgLin = l => l.imagen_url || imgDe(state.vp.grupos.filter(x=>x._lin===l.id));
   let { catId, linId } = state.vp;
   // Saltar niveles que no aportan: una sola categoría, o una sola línea dentro de la categoría.
   const autoCat = !catId && catsCon.length === 1;
@@ -3836,14 +3863,14 @@ function vpRender(){
   }));
   // Contenido
   const navTile = (tipo, id, nombre, url, n)=>`<div class="vp-tile" data-nav="${tipo}" data-id="${vpEsc(id)}" role="button" tabindex="0">
-    <div class="vp-img" style="background:${url ? '#f4f6f5' : vpColor(nombre)}">${vpImg(url, nombre)}</div>
+    <div class="vp-img" style="background:${vpBg(url, nombre)}">${vpImg(url, nombre)}</div>
     <div class="vp-nom">${vpEsc(nombre)}</div><div class="vp-sub">${n} artículo${n===1?'':'s'}</div></div>`;
   let html = '';
   if(!catId){
-    html = catsCon.map(c=> navTile('cat', c.id, c.nombre, c.imagen_url, state.vp.grupos.filter(g=>g._cat===c.id).length)).join('')
+    html = catsCon.map(c=> navTile('cat', c.id, c.nombre, c._img, state.vp.grupos.filter(g=>g._cat===c.id).length)).join('')
       + navTile('cat', VP_TODAS, '📋 Todos', null, state.vp.grupos.length);
   } else if(!linId){
-    html = lineasCat.map(l=> navTile('lin', l.id, l.nombre, l.imagen_url, state.vp.grupos.filter(g=>g._lin===l.id).length)).join('')
+    html = lineasCat.map(l=> navTile('lin', l.id, l.nombre, imgLin(l), state.vp.grupos.filter(g=>g._lin===l.id).length)).join('')
       + navTile('lin', VP_TODAS, '📋 Todos', null, state.vp.grupos.filter(g=>g._cat===catId).length);
   } else {
     let lista = state.vp.grupos;
@@ -3877,7 +3904,7 @@ function vpTileProducto(g){
   const sub = uno ? (v.esServicio ? 'servicio' : (v.stock > 0 ? `Existencia: ${v.stock}` : 'Sin existencia')) : `${g.variantes.length} opciones`;
   return `<div class="vp-tile ${hayExistencia ? '' : 'vp-sin'}" data-p="${vpEsc(String(g.id))}" role="button" tabindex="0">
     <span class="vp-badge"></span>
-    <div class="vp-img" style="background:${g.imagen ? '#f4f6f5' : vpColor(g.nombre)}">${vpImg(g.imagen, g.nombre)}</div>
+    <div class="vp-img" style="background:${vpBg(g.imagen, g.nombre)}">${vpImg(g.imagen, g.nombre)}</div>
     <div class="vp-nom">${vpEsc(g.nombre)}</div>
     <div class="vp-pre">${sinPrecio ? '<span class="vp-sub">Sin precio</span>' : (uno ? '' : 'Desde ') + money(desde)}</div>
     <div class="vp-sub">${vpEsc(sub)}</div>
@@ -3894,8 +3921,20 @@ function vpQuitarUno(v){
   if(l.cantidad <= 0.0005) state.carrito.splice(i, 1);
   renderCarrito();
 }
+function vpPintarBarraMov(){
+  const t = $('tot-total'), a = $('tot-articulos'), p = $('vp-bm-total'), n = $('vp-bm-piezas');
+  if(!p || !t) return;
+  p.textContent = t.textContent;
+  const pz = (state.carrito||[]).filter(l=>!l.esEnvio).reduce((s,l)=>s+Number(l.cantidad||0),0);
+  n.textContent = (pz % 1 ? pz.toFixed(2) : pz) + (pz === 1 ? ' pieza' : ' piezas');
+}
+function vpIrA(sel){ const el = document.querySelector(sel); if(el) el.scrollIntoView({ behavior:'smooth', block:'start' }); }
+$('vp-bm-subir').addEventListener('click', ()=> vpIrA('#pantalla-pos .card'));
+$('vp-bm-carrito').addEventListener('click', ()=> vpIrA('#pantalla-pos > .fila > .col:first-child > .card:last-child'));
+$('vp-bm-cobrar').addEventListener('click', ()=> vpIrA('#pantalla-pos > .fila > .col:last-child'));
 function vpPintarCantidades(){
   if(state.posModo !== 'visual') return;
+  vpPintarBarraMov();
   const grid = $('vp-grid'); if(!grid) return;
   grid.querySelectorAll('.vp-tile[data-p]').forEach(t=>{
     const g = state.vp.grupos.find(x=>String(x.id)===t.dataset.p); if(!g) return;
