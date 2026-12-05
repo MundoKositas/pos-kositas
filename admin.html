@@ -2198,6 +2198,14 @@
     <p class="nota" id="empresa-desglosar-impuestos-nota">Aplica a la búsqueda, el carrito, el cobro y el ticket del Punto de Venta (`pos.html`) — no afecta los precios que ves aquí en Admin, que tienen su propio interruptor "con impuestos" en Catálogo y Reporte de precios.</p>
     <div id="empresa-desglosar-impuestos-estado"></div>
 
+    <h3 style="margin-bottom:4px;border-top:1px solid var(--borde);padding-top:14px;">Modo de captura del Punto de Venta</h3>
+    <div class="campo"><select id="empresa-pos-modo">
+      <option value="teclado">Teclado y lector de código de barras (el de siempre)</option>
+      <option value="visual">Visual: mosaicos con foto (categoría → línea → producto)</option>
+    </select></div>
+    <p class="nota">En el modo visual el cajero toca la foto del producto para agregarlo (ideal para panaderías, queserías, restaurantes de mostrador y tiendas de ropa). El buscador y el lector de código de barras siguen funcionando. Los productos con color o talla abren un selector. Cobro, clientes, corte y reportes no cambian.</p>
+    <div id="empresa-pos-modo-estado"></div>
+
     <h3 style="margin-bottom:4px;border-top:1px solid var(--borde);padding-top:14px;">Pagaré de ventas a crédito</h3>
     <p class="nota">Texto que se imprime en el ticket de una venta a crédito, arriba de la línea para la firma del cliente. Usa <code>{total}</code> y <code>{empresa}</code> donde quieras que aparezcan el importe y el nombre de la empresa — si lo dejas vacío, se usa un texto por default.</p>
     <div class="campo"><textarea id="empresa-texto-pagare" rows="3" placeholder="Recibí de conformidad los artículos de este ticket por un total de {total}, a crédito, y me comprometo a pagar dicho importe a {empresa}."></textarea></div>
@@ -2374,7 +2382,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.46.004';
+const APP_VERSION = '1.47.000';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -2823,6 +2831,7 @@ $('btn-config-empresa').addEventListener('click', ()=>{
   cargarFacebookConfig();
   $('empresa-desglosar-impuestos').checked = state.desglosarImpuestos;
   $('empresa-desglosar-impuestos-estado').innerHTML = '';
+  $('empresa-pos-modo').value = state.posModo || 'teclado'; $('empresa-pos-modo-estado').innerHTML = '';
   $('empresa-texto-pagare').value = state.textoPagare || '';
   $('empresa-texto-pagare-estado').innerHTML = '';
   $('modal-empresa-config').classList.add('activo');
@@ -2876,6 +2885,16 @@ $('empresa-desglosar-impuestos').addEventListener('change', async ()=>{
   }
   state.desglosarImpuestos = nuevoValor;
   $('empresa-desglosar-impuestos-estado').innerHTML = '<p class="nota">Guardado — se aplica la próxima vez que se abra o se recargue el Punto de Venta.</p>';
+});
+
+// ---------- MODO DE CAPTURA DEL POS (empresas.pos_modo: 'teclado' | 'visual') ----------
+$('empresa-pos-modo').addEventListener('change', async ()=>{
+  const nuevo = $('empresa-pos-modo').value, anterior = state.posModo || 'teclado';
+  $('empresa-pos-modo-estado').innerHTML = '<p class="nota">Guardando…</p>';
+  const { error } = await sb.from('empresas').update({ pos_modo: nuevo }).eq('id', state.empresaId);
+  if(error){ $('empresa-pos-modo').value = anterior; $('empresa-pos-modo-estado').innerHTML = `<div class="msg-error">${error.message}</div>`; return; }
+  state.posModo = nuevo;
+  $('empresa-pos-modo-estado').innerHTML = '<p class="nota">Guardado — se aplica la próxima vez que se abra o se recargue el Punto de Venta.</p>';
 });
 
 // ---------- TEXTO DEL PAGARÉ EN VENTAS A CRÉDITO (empresas.texto_pagare) — Ronda 22, ajuste 2026-09-04 ----------
@@ -3108,6 +3127,7 @@ async function iniciarSesionApp(){
   state.logoBlanco = empresa.logo_blanco_url; state.selloUrl = empresa.sello_url; // null = nunca configurado, '' = quitado
   state.desglosarImpuestos = empresa.desglosar_impuestos_ticket !== false;
   state.textoPagare = empresa.texto_pagare || '';
+  state.posModo = empresa.pos_modo === 'visual' ? 'visual' : 'teclado';
 
   const { data: regimenesFiscales } = await sb.from('regimenes_fiscales_sat').select('*').order('orden');
   state.regimenesFiscales = regimenesFiscales || [];
