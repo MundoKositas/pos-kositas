@@ -179,6 +179,12 @@
   .vp-barra-mov button.vp-bm-cobrar{background:var(--verde);color:#fff;}
 }
 .vp-oculto{display:none !important;}
+body.rol-limitado #btn-movimiento-caja, body.rol-limitado #btn-abono-cliente, body.rol-limitado #btn-actualizar-catalogo, body.rol-limitado #btn-reportes,
+body.rol-limitado #btn-ventas-dia, body.rol-limitado #btn-mi-pin, body.rol-limitado #btn-cerrar-caja, body.rol-limitado #btn-domicilio,
+body.rol-limitado #btn-por-resolver, body.rol-limitado .editar-linea, body.rol-limitado .vp-barra-mov .vp-bm-cobrar,
+body.rol-limitado #pantalla-pos > .fila > .col:last-child{display:none !important;}
+body.rol-sin-cocina #btn-cocina{display:none !important;}
+body.rol-solo-cocina #btn-tickets-espera, body.rol-solo-cocina #btn-mesas-hdr, body.rol-solo-cocina #btn-entregas, body.rol-solo-cocina #pantalla-pos{display:none !important;}
 .mesa-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;}
 .mesa-t{border-radius:12px;padding:10px 6px;text-align:center;border:2px solid;cursor:pointer;min-height:104px;font:inherit;display:flex;flex-direction:column;justify-content:center;gap:2px;}
 .mesa-t .mn{font-size:1.9rem;font-weight:800;line-height:1;} .mesa-t .ms{font-size:.8rem;font-weight:700;} .mesa-t .mt{font-size:1rem;font-weight:800;}
@@ -952,13 +958,14 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.14.001';
+const APP_VERSION = '1.15.000';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
 // Compras/Inventario en admin.html, no para atender la caja. Espejo de ROLES_PERMITIDOS de
 // admin.html (que bloquea a Cajero por la razón inversa): aquí se bloquea a Almacenista y Comprador.
-const ROLES_PERMITIDOS_POS = ['Super Admin', 'Admin de Empresa', 'Gerente', 'Cajero'];
+const ROLES_CAJA_PLENO = ['Super Admin', 'Admin de Empresa', 'Gerente', 'Cajero'];  // ven y hacen todo en el POS
+const ROLES_PERMITIDOS_POS = ROLES_CAJA_PLENO.concat(['Mesero', 'Cocina']);        // Mesero/Cocina: solo restaurantes, vista limitada
 
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
@@ -1684,6 +1691,7 @@ sb.auth.onAuthStateChange((_event, session) => {
     seGuardoVenta = true;
   }
   state.usuario = null; state.rol = null; state.roles = [];
+  document.body.classList.remove('rol-limitado','rol-solo-cocina','rol-sin-cocina');
   state.empresaId = null; state.sesionCaja = null; state.cajaId = null; state.cajaNombre = '';
   state.carrito = []; state.pagos = [];
   $('header-app').style.display = 'none';
@@ -1800,7 +1808,7 @@ document.addEventListener('keydown', (e)=>{
     else if(e.key==='F10' && !$('cierre-confirmar').disabled) $('cierre-confirmar').click();
     return;
   }
-  if(cobroActivo){
+  if(cobroActivo && !document.body.classList.contains('rol-limitado')){
     if(e.key==='F2'){ if(!$('btn-agregar-pago').disabled) $('btn-agregar-pago').click(); }
     else if(e.key==='F3'){ if(!state.domicilio) usarFormaPagoUnica('Efectivo'); }
     else if(e.key==='F4'){ if(!$('btn-cobrar').disabled) $('btn-cobrar').click(); }
@@ -2008,6 +2016,10 @@ async function seleccionarSucursalCaja(sucursal, caja){
   if(sesionAbierta){
     state.sesionCaja = sesionAbierta;
     await entrarAlPOS();
+  } else if(!state.roles.some(r=>ROLES_CAJA_PLENO.includes(r))){
+    // Mesero / Cocina: nunca abren caja; entran a la sesión que ya abrió el cajero.
+    await sb.auth.signOut();
+    mostrarError('La caja todavía no está abierta. Pide al cajero que la abra y vuelve a entrar.');
   } else {
     $('abrir-caja-info').textContent = `${state.empresaNombre} · ${sucursal.nombre} · ${caja.nombre}`;
     mostrarPantalla('pantalla-abrir-caja');
@@ -2058,6 +2070,7 @@ async function entrarAlPOS(){
     await cargarClientes();
     await cargasEnParalelo;
   } finally { state.arranqueCarga = false; }
+  aplicarVistaPorRol();
   actualizarBloqueosPermisos();
   reiniciarVenta();
   restaurarVentaPendienteSiExiste();
@@ -3036,7 +3049,7 @@ function renderCarrito(){
     btn.addEventListener('click', ()=>abrirEditarLinea(Number(btn.dataset.idx)));
   });
   body.querySelectorAll('.quitar').forEach(btn=>{
-    btn.addEventListener('click', ()=>{ state.carrito.splice(Number(btn.dataset.idx),1); renderCarrito(); });
+    btn.addEventListener('click', ()=>{ const l = state.carrito[Number(btn.dataset.idx)]; if(!restPuedeQuitarEnviado(l)) return; state.carrito.splice(Number(btn.dataset.idx),1); renderCarrito(); });
   });
   if(_crecio){ const ts = body.closest('.tabla-scroll'); if(ts) ts.scrollTop = ts.scrollHeight; }
   recalcularTotales();
@@ -3728,6 +3741,7 @@ async function finalizarVentaRegistrada(ventaId, payloadVenta, desglose){
 }
 
 $('btn-cobrar').addEventListener('click', async ()=>{
+  if(document.body.classList.contains('rol-limitado')) return;
   $('cobro-error').innerHTML = '';
   if(state.modoSinConexion){
     if(state.carrito.some(l=>state.catalogo.find(p=>p.varianteId===l.varianteId)?.llevaSerie)){ $('cobro-error').innerHTML = '<div class="msg-error">Hay artículos con número de serie: no se pueden vender sin conexión. Espera a que regrese el internet.</div>'; return; }
@@ -4036,6 +4050,7 @@ function vpQuitarUno(v){
   if(!v) return;
   const i = state.carrito.findIndex(l=>l.varianteId===v.varianteId && !l.esEnvio); if(i < 0) return;
   const l = state.carrito[i];
+  if(Number(l.enviado) > 0 && Number(l.cantidad) - 1 < Number(l.enviado) - 0.0005 && !restPuedeQuitarEnviado(l)) return;
   if(v.fraccionable){ state.carrito.splice(i, 1); renderCarrito(); return; } // por peso: el 🗑 quita la línea completa
   l.cantidad = Math.round((l.cantidad - 1) * 1000) / 1000;
   if(l.cantidad <= 0.0005) state.carrito.splice(i, 1);
@@ -4062,7 +4077,7 @@ function restAplicarModo(){
     }catch(e){ console.error('Comandas en vivo:', e); }
   }
   restCargar();
-  try{ if(new URLSearchParams(location.search).get('vista') === 'cocina') restAbrirCocina(); }catch(e){}
+  try{ if(document.body.classList.contains('rol-solo-cocina') || new URLSearchParams(location.search).get('vista') === 'cocina') restAbrirCocina(); }catch(e){}
 }
 function restBeep(){
   try{
@@ -4109,6 +4124,25 @@ function restAlerta(lista){
 }
 $('vp-alerta-x').addEventListener('click', ()=>{ $('vp-alerta-cocina').style.display = 'none'; });
 $('vp-alerta-ver').addEventListener('click', ()=>{ $('vp-alerta-cocina').style.display = 'none'; restAbrirEntregas(); });
+
+// --- Vista según el rol (Mesero / Cocina ven solo una parte del POS; el cajero ve todo) ---
+function aplicarVistaPorRol(){
+  const b = document.body.classList;
+  b.remove('rol-limitado','rol-solo-cocina','rol-sin-cocina');
+  const pleno = (state.roles || []).some(r=>ROLES_CAJA_PLENO.includes(r));
+  if(pleno) return;
+  const mesero = state.roles.includes('Mesero'), cocina = state.roles.includes('Cocina');
+  b.add('rol-limitado');
+  if(!mesero) b.add('rol-solo-cocina');
+  if(!cocina) b.add('rol-sin-cocina');
+}
+const restLimitado = ()=> document.body.classList.contains('rol-limitado');
+// ¿Se puede quitar/cancelar algo que ya se mandó a cocina?  Mesero: no. Cajero/gerente: sí, confirmando.
+function restPuedeQuitarEnviado(l){
+  if(!restActivo() || !(Number(l && l.enviado) > 0)) return true;
+  if(restLimitado()){ alert('Ese platillo ya se envió a cocina. Pide a un cajero o gerente que lo quite.'); return false; }
+  return confirm('Ese platillo ya se envió a cocina. ¿Quitarlo de todos modos?');
+}
 
 // --- Mesas ---
 async function restAbrirMesas(pick){
@@ -4210,7 +4244,13 @@ $('vp-cm-enviar').addEventListener('click', vpEnviarComanda);
 $('vp-cm-cancelar').addEventListener('click', ()=> $('modal-vp-comanda').classList.remove('activo'));
 
 // --- Pantalla de cocina ---
-function restAbrirCocina(){ $('modal-vp-cocina').classList.add('activo'); restPintarCocina(); restCargar(); }
+function restAbrirCocina(){
+  const m = $('modal-vp-cocina'), fijo = document.body.classList.contains('rol-solo-cocina');
+  // Rol Cocina: la pantalla queda fija debajo del encabezado (sin “Salir”), para poder cambiar contraseña o cerrar sesión.
+  m.style.top = fijo ? ($('header-app').offsetHeight + 'px') : '';
+  $('cocina-salir').style.display = fijo ? 'none' : '';
+  m.classList.add('activo'); restPintarCocina(); restCargar();
+}
 function restPintarCocina(){
   const pend = state.rest.comandas.filter(c=>c.estado === 'pendiente');
   const g = $('cocina-grid');
@@ -4945,7 +4985,23 @@ async function retomarTicketEspera(id){
 }
 
 async function cancelarTicketEspera(id){
-  if(!confirm('¿Cancelar este ticket en espera? No se puede deshacer.')) return;
+  const tk = ticketsEsperaCache.find(t=>t.id === id);
+  let mesaEnviada = null;
+  if(tk && restActivo()){
+    const mesa = String(tk.nota || '').trim();
+    const yaEnCocina = (tk.carrito?.lineas || []).some(l=>Number(l.enviado) > 0) || state.rest.comandas.some(c=>c.mesa === mesa);
+    if(yaEnCocina){
+      if(restLimitado()){ $('te-error').innerHTML = '<div class="msg-error">Esta mesa ya tiene pedidos enviados a cocina. Pide a un cajero o gerente que la cancele.</div>'; return; }
+      if(!confirm(`La mesa ${mesa} ya tiene pedidos enviados a cocina.\n\n¿Cancelar la cuenta de todos modos? Se avisará a cocina y no se puede deshacer.`)) return;
+      mesaEnviada = mesa;
+    }
+  }
+  if(!mesaEnviada && !confirm('¿Cancelar este ticket en espera? No se puede deshacer.')) return;
+  if(mesaEnviada){ // los pedidos de esa mesa que siguen en cocina dejan de aparecer allá
+    const { error: eC } = await sb.from('comandas').update({ estado: 'cancelada' }).eq('sucursal_id', state.sucursalId).eq('mesa', mesaEnviada).in('estado', ['pendiente','lista']);
+    if(eC) console.error('No se pudieron cancelar los pedidos de cocina:', eC);
+    restCargar();
+  }
   const { error } = await sb.from('ventas_en_espera').delete().eq('id', id);
   if(error){ $('te-error').innerHTML = `<div class="msg-error">${mensajeErrorAmigable(error)}</div>`; return; }
   await abrirModalTicketsEspera();

@@ -2389,7 +2389,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.49.000';
+const APP_VERSION = '1.50.000';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -9850,7 +9850,8 @@ function actualizarAlmacenDerivadoDeCaja(prefijo){
 // quedaron marcados, en el orden del catálogo.
 function llenarChecklistRoles(prefijo, idsMarcados){
   const marcados = new Set(idsMarcados || []);
-  $(`${prefijo}-roles-lista`).innerHTML = state.rolesCache.map(r=>`
+  // Mesero y Cocina solo se pueden asignar en empresas marcadas como restaurante (o si ya los tiene asignados).
+  $(`${prefijo}-roles-lista`).innerHTML = state.rolesCache.filter(r=> !['Mesero','Cocina'].includes(r.nombre) || state.esRestaurante || marcados.has(r.id)).map(r=>`
     <label style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
       <input type="checkbox" class="${prefijo}-rol-check" value="${r.id}" style="width:auto;" ${marcados.has(r.id)?'checked':''}> ${r.nombre}
     </label>
