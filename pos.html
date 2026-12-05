@@ -974,7 +974,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.15.002';
+const APP_VERSION = '1.15.003';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -4210,11 +4210,11 @@ function restPuedeQuitarEnviado(l){
 }
 
 // --- Mesas ---
-async function restAbrirMesas(pick){
-  state.rest.pick = pick || null;
+async function restAbrirMesas(pick, ocupadas){
+  state.rest.pick = pick || null; state.rest.pickOcupada = !!ocupadas;
   $('mesas-error').innerHTML = '';
   $('mesas-titulo').textContent = pick ? '🪑 Elige la mesa' : '🍽 Mesas';
-  $('mesas-ayuda').textContent = pick ? 'Toca el número de una mesa libre.' : 'Naranja = mesa con cuenta. Verde = libre. Toca una mesa con cuenta para retomarla, o una libre para empezar un pedido.';
+  $('mesas-ayuda').textContent = pick ? (ocupadas ? 'Toca la mesa. Si ya tiene cuenta (naranja), los productos nuevos se agregan a esa cuenta.' : 'Toca el número de una mesa libre.') : 'Naranja = mesa con cuenta. Verde = libre. Toca una mesa con cuenta para retomarla, o una libre para empezar un pedido.';
   $('modal-vp-mesas').classList.add('activo');
   const [t] = await Promise.all([ cargarTicketsEspera(), restCargar() ]);
   state.rest.tickets = t || [];
@@ -4243,7 +4243,7 @@ async function restClicMesa(k){
   const ticket = state.rest.tickets.find(t=>String(t.nota || '').trim() === k);
   const enPantalla = state.carrito.length > 0 && restMesa() === k;
   if(state.rest.pick){
-    if(ticket && !enPantalla){ $('mesas-error').innerHTML = '<div class="msg-error">Esa mesa ya tiene una cuenta abierta. Elige otra.</div>'; return; }
+    if(ticket && !enPantalla && !state.rest.pickOcupada){ $('mesas-error').innerHTML = '<div class="msg-error">Esa mesa ya tiene una cuenta abierta. Elige otra.</div>'; return; }
     const cb = state.rest.pick; state.rest.pick = null;
     $('modal-vp-mesas').classList.remove('activo'); cb(k); return;
   }
@@ -4282,7 +4282,7 @@ function restHtmlComanda(mesa, items, hora, mesero){
 function vpAbrirComanda(){
   $('cobro-error').innerHTML = ''; $('vp-cm-error').innerHTML = '';
   if(!state.carrito.length || !vpComandaPendiente().length){ $('cobro-error').innerHTML = '<div class="msg-error">No hay artículos nuevos por enviar a cocina.</div>'; return; }
-  if(!restMesa()){ restAbrirMesas(n=>{ restSetMesa(n); vpAbrirComanda(); }); return; }
+  if(!restMesa()){ restAbrirMesas(n=>{ restSetMesa(n); vpAbrirComanda(); }, true); return; }
   const pend = vpComandaPendiente();
   $('vp-cm-mesa-txt').textContent = 'Mesa ' + restMesa();
   $('vp-cm-lista').innerHTML = pend.map(l=>`<div style="padding:4px 0;border-bottom:1px solid #eee;"><strong>${+(Number(l.cantidad) - Number(l.enviado||0)).toFixed(3)} ×</strong> ${domEsc(l.nombre)}${l.nota ? `<div class="nota-lin-txt">📝 ${domEsc(l.nota)}</div>` : ''}</div>`).join('');
@@ -4302,8 +4302,42 @@ async function vpEnviarComanda(){
   if(imprimir) vpImprimirHtml(restHtmlComanda(mesa, items, new Date().toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit' }), state.usuario.nombre));
   pend.forEach(l=>{ l.enviado = Number(l.cantidad); });
   $('modal-vp-comanda').classList.remove('activo');
-  renderCarrito(); restCargar();
-  guardarTicketRetomado();
+  renderCarrito();
+  await restRetenerAuto(mesa);
+  restCargar();
+}
+// Restaurante: al enviar a cocina la cuenta queda RETENIDA sola (ticket en espera de la mesa) y la pantalla queda
+// libre. Si la mesa ya tenía cuenta abierta, lo nuevo se suma a ella sin tener que abrirla.
+async function restRetenerAuto(mesa){
+  try{
+    const p = payloadTicketEspera();
+    let error;
+    if(state.ticketEsperaId){
+      const { empresa_id, sucursal_id, caja_id, sesion_caja_id, usuario_id, ...cambios } = p;
+      ({ error } = await sb.from('ventas_en_espera').update(cambios).eq('id', state.ticketEsperaId));
+    } else {
+      const { data: ex, error: eB } = await sb.from('ventas_en_espera').select('id, carrito').eq('sucursal_id', state.sucursalId).eq('nota', mesa).order('creado_en', { ascending: true }).limit(1);
+      if(eB) throw eB;
+      if(ex && ex.length){
+        const viejo = ex[0].carrito || {}, lineas = [...(viejo.lineas || [])];
+        p.carrito.lineas.forEach(n=>{
+          const m = lineas.find(l=>l.varianteId === n.varianteId && (l.nota || null) === (n.nota || null) && !l.descuentoTipo && !n.descuentoTipo && l.precioManual == null && n.precioManual == null);
+          if(m){ m.cantidad = Number(m.cantidad) + Number(n.cantidad); m.enviado = Number(m.enviado || 0) + Number(n.enviado || 0); }
+          else lineas.push(n);
+        });
+        const carrito = { ...viejo, lineas, total: redondear2(Number(viejo.total || 0) + Number(p.carrito.total || 0)) };
+        delete carrito.enUso;
+        ({ error } = await sb.from('ventas_en_espera').update({ carrito }).eq('id', ex[0].id));
+      } else ({ error } = await sb.from('ventas_en_espera').insert(p));
+    }
+    if(error) throw error;
+    state.ticketEsperaId = null; $('espera-nota').value = '';
+    reiniciarVenta();
+    actualizarBadgeTicketsEspera();
+  }catch(e){
+    console.error(e);
+    $('cobro-error').innerHTML = `<div class="msg-error">Se envió a cocina, pero no se pudo dejar la cuenta en espera: ${mensajeErrorAmigable(e)}. Usa "Poner en espera".</div>`;
+  }
 }
 $('btn-comanda').addEventListener('click', vpAbrirComanda);
 $('vp-cm-enviar').addEventListener('click', vpEnviarComanda);
