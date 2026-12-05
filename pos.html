@@ -186,8 +186,8 @@
 .vp-pz-presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;}
 .vp-pz-presets button{font:inherit;min-height:42px;padding:0 14px;border-radius:9px;border:1px solid var(--verde);background:#fff;color:var(--verde);font-weight:700;cursor:pointer;}
 .vp-pz-entrada{display:flex;gap:8px;margin-bottom:8px;}
-.vp-pz-entrada input{flex:1;min-width:0;font:inherit;font-size:1.4rem;font-weight:700;padding:8px 12px;border:1px solid #cfd8d2;border-radius:9px;}
-.vp-pz-entrada select{font:inherit;padding:0 8px;border:1px solid #cfd8d2;border-radius:9px;background:#fff;}
+.vp-pz-entrada input{flex:1 1 0;width:auto !important;min-width:150px;font:inherit;font-size:1.4rem;font-weight:700;padding:8px 12px;border:1px solid #cfd8d2;border-radius:9px;}
+.vp-pz-entrada select{flex:0 0 120px;width:120px !important;font:inherit;padding:0 8px;border:1px solid #cfd8d2;border-radius:9px;background:#fff;}
 .vp-pz-resumen{font-size:1.1rem;font-weight:700;padding:10px;border-radius:9px;background:#f4f6f5;text-align:center;margin-bottom:6px;}
 .vp-tile .vp-pesar{font-size:.95rem;}
 .vp-img img.vp-logo{object-fit:contain;padding:16%;opacity:.5;box-sizing:border-box;}
@@ -893,7 +893,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.12.006';
+const APP_VERSION = '1.12.007';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -4068,7 +4068,14 @@ function vpFiltrarBusqueda(q){
 }
 // (con una pausa corta: si se oculta en el mismo instante, la cuadrícula se recorre y se pierde el toque)
 buscarInput.addEventListener('blur', ()=>{ setTimeout(()=>{ if(state.posModo === 'visual' && document.activeElement !== buscarInput && buscarInput.value.trim()) $('resultados-busqueda').classList.add('vp-oculto'); }, 300); });
-buscarInput.addEventListener('focus', ()=> $('resultados-busqueda').classList.remove('vp-oculto'));
+// La lista reaparece solo cuando el cajero vuelve a usar el buscador (no por un foco automático del sistema).
+['pointerdown','keydown','input'].forEach(ev=> buscarInput.addEventListener(ev, ()=> $('resultados-busqueda').classList.remove('vp-oculto')));
+// Un clic en cualquier otro lugar (fuera del buscador y de su lista) también oculta la lista desplegable.
+document.addEventListener('click', e=>{
+  if(state.posModo !== 'visual') return;
+  if(e.target === buscarInput || e.target.closest('#resultados-busqueda')) return;
+  if(buscarInput.value.trim()) $('resultados-busqueda').classList.add('vp-oculto');
+});
 $('resultados-busqueda').addEventListener('mousedown', e=> e.preventDefault()); // clic en la lista no le quita el foco al buscador
 function vpPintarBarraMov(){
   const t = $('tot-total'), a = $('tot-articulos'), p = $('vp-bm-total'), n = $('vp-bm-piezas');
