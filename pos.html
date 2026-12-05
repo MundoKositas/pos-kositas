@@ -794,7 +794,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.11.007';
+const APP_VERSION = '1.11.008';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -1644,10 +1644,10 @@ document.addEventListener('keydown', (e)=>{
   }
   if(cobroActivo){
     if(e.key==='F2'){ if(!$('btn-agregar-pago').disabled) $('btn-agregar-pago').click(); }
-    else if(e.key==='F3'){ usarFormaPagoUnica('Efectivo'); }
+    else if(e.key==='F3'){ if(!state.domicilio) usarFormaPagoUnica('Efectivo'); }
     else if(e.key==='F4'){ if(!$('btn-cobrar').disabled) $('btn-cobrar').click(); }
-    else if(e.key==='F5'){ usarFormaPagoUnica('Tarjeta de crédito'); }
-    else if(e.key==='F6'){ usarFormaPagoUnica('Tarjeta de débito'); }
+    else if(e.key==='F5'){ if(!state.domicilio) usarFormaPagoUnica('Tarjeta de crédito'); }
+    else if(e.key==='F6'){ if(!state.domicilio) usarFormaPagoUnica('Tarjeta de débito'); }
   }
 });
 
@@ -3334,7 +3334,8 @@ function recalcularTotales(){
     ? 'Hay un artículo sin precio en la lista elegida — cambia la lista de precios del ticket, o de ese artículo con el ícono ✎, o quítalo para poder cobrar.'
     : (faltaAuth ? 'Falta capturar el número de autorización de un pago con tarjeta.' : '');
   $('btn-cobrar').disabled = state.carrito.length===0 || pagado < total - 0.001 || faltaAuth || sinPrecio || !!state.domicilio;
-  $('btn-agregar-pago').disabled = (pagado >= total - 0.001 && total > 0) || formasDisponiblesNuevaLinea().length===0;
+  // Venta a domicilio: no se cobra en caja (el repartidor cobra al entregar), así que no se agregan formas de pago.
+  $('btn-agregar-pago').disabled = !!state.domicilio || (pagado >= total - 0.001 && total > 0) || formasDisponiblesNuevaLinea().length===0;
   // Ronda 22: "Cargar a crédito del cliente" no depende de haber capturado formas de pago (al
   // contrario, se usa en vez de eso) — solo de que el carrito no esté vacío, que todo tenga precio,
   // y de que el cliente elegido no sea "Público en general" (el resto de las reglas de negocio —
@@ -3343,7 +3344,7 @@ function recalcularTotales(){
   // Ronda 23: además de no ser "Público en general", el cliente debe tener una condición de pago
   // configurada distinta de "Contado" (dias > 0) — un cliente de Contado no tiene línea de crédito.
   $('btn-credito-cliente').disabled = state.carrito.length===0 || sinPrecio || !clienteActual || clienteActual.es_publico_general || !clienteTieneCreditoAutorizado(clienteActual);
-  if(state.domicilio){ $('btn-credito-cliente').textContent = '🛵 Registrar pedido a domicilio (crédito del repartidor)'; $('pago-aviso').textContent = 'Venta a domicilio: se carga a crédito del repartidor; el cliente paga al recibir.'; }
+  if(state.domicilio){ $('btn-credito-cliente').textContent = '🛵 Registrar pedido a domicilio (crédito del repartidor)'; $('pago-aviso').textContent = (clienteActual && !clienteTieneCreditoAutorizado(clienteActual)) ? 'El repartidor no tiene condición de crédito. Asígnale una (p. ej. 7 días) en Admin → Clientes.' : 'Venta a domicilio: se carga a crédito del repartidor; el cliente paga al recibir.'; }
 }
 
 // ---------- PAGOS ----------
@@ -3358,6 +3359,7 @@ function formasDisponiblesNuevaLinea(idxPropio){
 }
 
 $('btn-agregar-pago').addEventListener('click', ()=>{
+  if(state.domicilio) return;
   const disponibles = formasDisponiblesNuevaLinea();
   if(disponibles.length===0) return;
   const { total } = calcularTotales();
