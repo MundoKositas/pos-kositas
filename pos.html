@@ -178,6 +178,18 @@
   .vp-barra-mov button{font:inherit;font-weight:700;min-height:44px;min-width:46px;padding:0 12px;border-radius:10px;border:1px solid var(--verde);background:#fff;color:var(--verde);cursor:pointer;}
   .vp-barra-mov button.vp-bm-cobrar{background:var(--verde);color:#fff;}
 }
+.vp-oculto{display:none !important;}
+.nota-lin-txt{font-size:.8rem;color:#92400e;font-weight:700;margin-top:2px;}
+.vp-pz-modo{display:flex;gap:6px;margin-bottom:8px;}
+.vp-pz-modo button{flex:1;font:inherit;font-weight:700;min-height:40px;border-radius:9px;border:1px solid #cfd8d2;background:#f4f6f5;cursor:pointer;}
+.vp-pz-modo button.act{background:var(--verde);color:#fff;border-color:var(--verde);}
+.vp-pz-presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;}
+.vp-pz-presets button{font:inherit;min-height:42px;padding:0 14px;border-radius:9px;border:1px solid var(--verde);background:#fff;color:var(--verde);font-weight:700;cursor:pointer;}
+.vp-pz-entrada{display:flex;gap:8px;margin-bottom:8px;}
+.vp-pz-entrada input{flex:1;min-width:0;font:inherit;font-size:1.4rem;font-weight:700;padding:8px 12px;border:1px solid #cfd8d2;border-radius:9px;}
+.vp-pz-entrada select{font:inherit;padding:0 8px;border:1px solid #cfd8d2;border-radius:9px;background:#fff;}
+.vp-pz-resumen{font-size:1.1rem;font-weight:700;padding:10px;border-radius:9px;background:#f4f6f5;text-align:center;margin-bottom:6px;}
+.vp-tile .vp-pesar{font-size:.95rem;}
 .vp-img img.vp-logo{object-fit:contain;padding:16%;opacity:.5;box-sizing:border-box;}
 </style>
 </head>
@@ -481,6 +493,26 @@
   </div>
 </div>
 
+<div class="modal-fondo" id="modal-vp-nota">
+  <div class="modal" style="max-width:440px;">
+    <h2 id="vp-nt-titulo">Nota del artículo</h2>
+    <div class="vp-pz-presets" id="vp-nt-chips"></div>
+    <textarea id="vp-nt-texto" maxlength="120" rows="3" placeholder="Ej. sin cebolla, para llevar…" style="width:100%;font:inherit;padding:8px 10px;border:1px solid #cfd8d2;border-radius:9px;box-sizing:border-box;"></textarea>
+    <p class="nota" style="margin:4px 0 0;">Sale en el ticket. Por ahora no se guarda en el historial de ventas.</p>
+    <div class="acciones"><button class="btn-gris" id="vp-nt-cancelar">Cancelar</button><button class="btn-gris" id="vp-nt-quitar">Quitar nota</button><button class="btn-primario" id="vp-nt-guardar">Guardar</button></div>
+  </div>
+</div>
+<div class="modal-fondo" id="modal-vp-peso">
+  <div class="modal" style="max-width:440px;">
+    <h2 id="vp-pz-titulo">Pesar</h2>
+    <p class="nota" id="vp-pz-info" style="margin:0 0 8px;"></p>
+    <div class="vp-pz-modo"><button type="button" class="act" data-modo="cant" id="vp-pz-m-cant">Por cantidad</button><button type="button" data-modo="imp" id="vp-pz-m-imp">Por importe ($)</button></div>
+    <div class="vp-pz-presets" id="vp-pz-presets"></div>
+    <div class="vp-pz-entrada"><input type="number" id="vp-pz-valor" min="0" step="any" inputmode="decimal" placeholder="0"><select id="vp-pz-uni"></select></div>
+    <div class="vp-pz-resumen" id="vp-pz-resumen">—</div>
+    <div class="acciones"><button class="btn-gris" id="vp-pz-cancelar">Cancelar</button><button class="btn-primario" id="vp-pz-agregar">Agregar</button></div>
+  </div>
+</div>
 <div class="modal-fondo" id="modal-vp-variantes">
   <div class="modal" style="max-width:640px;max-height:92vh;overflow:auto;">
     <h2 id="vp-var-titulo">Elige</h2>
@@ -861,7 +893,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.12.003';
+const APP_VERSION = '1.12.006';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -2398,6 +2430,7 @@ async function cargarCatalogo(){
         // v1.9.012: un servicio (copias, tiempo aire…) no maneja inventario — siempre se puede vender.
         esServicio: v.producto.inventariable === false,
         // v1.9.015: solo los artículos vendidos por kilo aceptan cantidad fraccionada (ej. 0.100 kg).
+        unidadClave: String((v.producto.unidad && v.producto.unidad.clave) || '').toUpperCase(),
         fraccionable: FRACCIONABLES.includes(String((v.producto.unidad && v.producto.unidad.clave) || '').toUpperCase()),
         stock: v.producto.inventariable === false ? 9999 : (stockRow ? Number(stockRow.cantidad) : 0),
         // Un código tipo "empaque" representa una caja/paquete con varias piezas — al escanearlo
@@ -2675,6 +2708,7 @@ function nombreLista(listaId){
 
 function renderResultados(q){
   const cont = $('resultados-busqueda');
+  if(typeof vpFiltrarBusqueda === 'function') vpFiltrarBusqueda(q);
   if(!q){ cont.innerHTML=''; return; }
   // v1.9.012: dos bloques, cada uno en orden alfabético — arriba lo que se puede vender (con existencia
   // y servicios), abajo lo que no tiene existencia.
@@ -2905,13 +2939,13 @@ function renderCarrito(){
     const normalUnitario = (sinPrecio || l.esEnvio) ? null : precioNormalMostrar(l);
     return `
     <tr>
-      <td>${l.nombre}${linkEditarProducto}${l.cantidad>l.stock?' <span class="stock-bajo">(stock insuficiente)</span>':''}${notaLineaEditada(l)}</td>
+      <td>${l.nombre}${linkEditarProducto}${l.cantidad>l.stock?' <span class="stock-bajo">(stock insuficiente)</span>':''}${notaLineaEditada(l)}${l.nota ? `<div class="nota-lin-txt">📝 ${domEsc(l.nota)}</div>` : ''}</td>
       <td class="num">${l.fraccionable ? `<input type="number" class="cant-input cant-frac" min="0.001" step="0.001" value="${Number(l.cantidad).toFixed(3)}" data-idx="${i}" data-frac="1">` : `<input type="number" class="cant-input" min="1" step="1" value="${l.cantidad}" data-idx="${i}"${l.esEnvio?' disabled':''}>`}</td>
       <td class="num">${sinPrecio || normalUnitario===null ? '—' : money(normalUnitario)}</td>
       <td class="num">${descUnitario>0 ? money(descUnitario) : '—'}</td>
       <td class="num">${sinPrecio ? '<span class="stock-bajo">Sin precio</span>' : money(precioMostrar(l))}</td>
       <td class="num">${sinPrecio ? '<span class="stock-bajo">—</span>' : money(importeMostrarLinea(l))}</td>
-      <td style="white-space:nowrap;">${l.esEnvio ? '' : `<button class="btn-gris editar-linea" data-idx="${i}" title="Cambiar lista de precio, descuento o precio manual">✎</button> <button class="quitar" data-idx="${i}">Quitar</button>`}</td>
+      <td style="white-space:nowrap;">${l.esEnvio ? '' : `<button class="btn-gris nota-linea" data-idx="${i}" title="Nota del artículo (ej. sin cebolla)">📝</button> <button class="btn-gris editar-linea" data-idx="${i}" title="Cambiar lista de precio, descuento o precio manual">✎</button> <button class="quitar" data-idx="${i}">Quitar</button>`}</td>
     </tr>`;
   }).join('');
   body.querySelectorAll('.editar-producto-link').forEach(a=>{
@@ -2932,6 +2966,9 @@ function renderCarrito(){
       }
       renderCarrito();
     });
+  });
+  body.querySelectorAll('.nota-linea').forEach(btn=>{
+    btn.addEventListener('click', ()=>vpAbrirNota(Number(btn.dataset.idx)));
   });
   body.querySelectorAll('.editar-linea').forEach(btn=>{
     btn.addEventListener('click', ()=>abrirEditarLinea(Number(btn.dataset.idx)));
@@ -3718,6 +3755,7 @@ function mostrarTicket(ventaId, venta, desglose, folioProvisional){
     return `
     <tr><td>${l.nombre}</td><td class="num">${money(importeMostrarLinea(l))}</td></tr>
     <tr><td colspan="2" class="nota" style="padding:0 0 4px 10px;">${l.cantidad} x ${money(precioMostrar(l))}</td></tr>
+    ${l.nota ? `<tr><td colspan="2" class="nota" style="padding:0 0 4px 10px;font-weight:700;">📝 ${domEsc(l.nota)}</td></tr>` : ''}
     ${(state.seriesTicket && state.seriesTicket[l.varianteId]) ? `<tr><td colspan="2" class="nota" style="padding-top:0;">Serie(s): ${state.seriesTicket[l.varianteId].map(escSer).join(', ')}</td></tr>` : ''}
     ${filaDescuento}`;
   }).join('');
@@ -3778,8 +3816,8 @@ function mostrarTicket(ventaId, venta, desglose, folioProvisional){
 // ---------- POS VISUAL (empresas.pos_modo = 'visual') — mosaicos con foto: categoría → línea → producto ----------
 // Solo cambia CÓMO se eligen los artículos: todo lo demás (carrito, precios, cobro, corte) es el mismo. El buscador y el
 // lector de código de barras siguen funcionando. Cada variante (color/talla) sigue siendo un artículo del catálogo.
-state.vp = { cats: [], lins: [], catId: null, linId: null, grupos: [] };
-const VP_TODAS = '_todas', VP_OTROS = '_otros';
+state.vp = { cats: [], lins: [], catId: null, linId: null, grupos: [], top: [] };
+const VP_TODAS = '_todas', VP_OTROS = '_otros', VP_TOP = '_top';
 const vpEsc = t=>String(t ?? '').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function vpColor(txt){ let h = 0; String(txt||'').split('').forEach(c=>{ h = (h*31 + c.charCodeAt(0)) % 360; }); return `hsl(${h},42%,48%)`; }
 function vpImg(url, nombre, extra){
@@ -3790,10 +3828,12 @@ function vpImg(url, nombre, extra){
 function vpBg(url, nombre){ return (url || state.logoUrl) ? '#f4f6f5' : vpColor(nombre); }
 async function vpCargarEstructura(){
   try{
-    const [c, l] = await Promise.all([
+    const [c, l, t] = await Promise.all([
       consultaConRespaldo('vp_categorias', ()=> sb.from('categorias').select('id,nombre,imagen_url,orden,activo').eq('empresa_id', state.empresaId).eq('activo', true)),
       consultaConRespaldo('vp_lineas', ()=> sb.from('lineas_articulo').select('id,categoria_id,nombre,imagen_url,orden,activo').eq('activo', true)),
+      consultaConRespaldo('vp_top', ()=> sb.rpc('pos_mas_vendidos', { p_empresa: state.empresaId, p_dias: 30, p_n: 12 })).catch(()=>({ data: [] })),
     ]);
+    state.vp.top = ((t && t.data) || []).map(x=>x.variante_id);
     const cats = (c && c.data) || [], ids = new Set(cats.map(x=>x.id));
     state.vp.cats = cats; state.vp.lins = ((l && l.data) || []).filter(x=>ids.has(x.categoria_id));
   }catch(e){ console.error('POS visual: no se cargaron categorías/líneas', e); }
@@ -3821,6 +3861,7 @@ function vpEstructura(){
   grupos.forEach(g=>{
     const l = g.lineaId ? lins.get(g.lineaId) : null;
     g._lin = l ? l.id : VP_OTROS; g._cat = l ? l.categoria_id : VP_OTROS;
+    g._catNom = (l && cats.get(l.categoria_id)) ? cats.get(l.categoria_id).nombre : 'Otros';
   });
   const orden = (a,b)=> ((a.orden ?? 9999) - (b.orden ?? 9999)) || String(a.nombre).localeCompare(String(b.nombre), 'es', { sensitivity:'base' });
   const catsCon = [...new Set(grupos.map(g=>g._cat))].map(id=> id===VP_OTROS ? { id, nombre:'Otros', imagen_url:null, orden:99999 } : cats.get(id)).filter(Boolean).sort(orden);
@@ -3839,13 +3880,17 @@ function vpRender(){
   });
   const imgLin = l => l.imagen_url || imgDe(state.vp.grupos.filter(x=>x._lin===l.id));
   let { catId, linId } = state.vp;
+  const modoBusq = !!state.vp.q;
+  // «Más vendidos» (últimos 30 días): productos distintos, en orden de ventas.
+  const topGrupos = []; { const vistos = new Set();
+    (state.vp.top || []).forEach(vid=>{ const g = state.vp.grupos.find(x=>x.variantes.some(v=>v.varianteId===vid)); if(g && !vistos.has(g.id)){ vistos.add(g.id); topGrupos.push(g); } }); }
   // Saltar niveles que no aportan: una sola categoría, o una sola línea dentro de la categoría.
-  const autoCat = !catId && catsCon.length === 1;
+  const autoCat = !catId && catsCon.length === 1 && !topGrupos.length;
   if(autoCat) catId = catsCon[0].id;
   const lineasCat = (catId && catId !== VP_TODAS) ? linsDe(catId) : [];
   const autoLin = catId && catId !== VP_TODAS && !linId && lineasCat.length === 1;
   if(autoLin) linId = lineasCat[0].id;
-  const nombreCat = catId === VP_TODAS ? 'Todos' : (catsCon.find(c=>c.id===catId)||{}).nombre;
+  const nombreCat = catId === VP_TOP ? '⭐ Más vendidos' : catId === VP_TODAS ? 'Todos' : (catsCon.find(c=>c.id===catId)||{}).nombre;
   const nombreLin = linId === VP_TODAS ? 'Todos' : (lineasCat.find(l=>l.id===linId)||{}).nombre;
   // Barra de navegación (migas)
   const migas = [];
@@ -3853,35 +3898,42 @@ function vpRender(){
   if(catId || linId){
     if(!autoCat) migas.push(`<button type="button" data-vp="inicio">🏠 Inicio</button>`);
     if(catId && !autoCat) migas.push(`<button type="button" ${linId && !autoLin ? 'data-vp="cat"' : 'class="vp-crumb-act"'}>${vpEsc(nombreCat||'')}</button>`);
-    if(linId && !autoLin) migas.push(`<button type="button" class="vp-crumb-act">${vpEsc(nombreLin||'')}</button>`);
+    if(linId && !autoLin && catId !== VP_TOP) migas.push(`<button type="button" class="vp-crumb-act">${vpEsc(nombreLin||'')}</button>`);
     if(autoCat && catId && linId && !autoLin) migas.push(`<button type="button" data-vp="cat">⬅ ${vpEsc(nombreCat||'')}</button>`);
   }
-  bar.innerHTML = migas.join('') || '<span class="vp-sub">Toca una foto para agregar al carrito.</span>';
+  bar.innerHTML = modoBusq ? `<span class="vp-sub">🔎 Resultados de «${vpEsc(state.vp.q)}»</span><button type="button" data-vp="limpiar">✖ Limpiar búsqueda</button>`
+    : (migas.join('') || '<span class="vp-sub">Toca una foto para agregar al carrito.</span>');
   bar.querySelectorAll('[data-vp]').forEach(b=> b.addEventListener('click', ()=>{
+    if(b.dataset.vp === 'limpiar'){ buscarInput.value = ''; renderResultados(''); buscarInput.focus(); return; }
     if(b.dataset.vp === 'inicio'){ state.vp.catId = null; state.vp.linId = null; } else { state.vp.linId = null; }
     vpRender();
   }));
   // Contenido
-  const navTile = (tipo, id, nombre, url, n)=>`<div class="vp-tile" data-nav="${tipo}" data-id="${vpEsc(id)}" role="button" tabindex="0">
+  const navTile = (tipo, id, nombre, url, n, color)=>`<div class="vp-tile" data-nav="${tipo}" data-id="${vpEsc(id)}" role="button" tabindex="0" style="border-top:5px solid ${color || vpColor(nombre)};">
     <div class="vp-img" style="background:${vpBg(url, nombre)}">${vpImg(url, nombre)}</div>
     <div class="vp-nom">${vpEsc(nombre)}</div><div class="vp-sub">${n} artículo${n===1?'':'s'}</div></div>`;
   let html = '';
-  if(!catId){
-    html = catsCon.map(c=> navTile('cat', c.id, c.nombre, c._img, state.vp.grupos.filter(g=>g._cat===c.id).length)).join('')
+  if(modoBusq){
+    const ids = new Set(buscarProductos(state.vp.q).map(v=>v.varianteId));
+    const lista = state.vp.grupos.filter(g=>g.variantes.some(v=>ids.has(v.varianteId)));
+    html = lista.length ? lista.map(vpTileProducto).join('') : '<div class="vp-vacio">Sin resultados.</div>';
+  } else if(!catId){
+    html = (topGrupos.length ? navTile('cat', VP_TOP, '⭐ Más vendidos', null, topGrupos.length, '#f59e0b') : '') + catsCon.map(c=> navTile('cat', c.id, c.nombre, c._img, state.vp.grupos.filter(g=>g._cat===c.id).length)).join('')
       + navTile('cat', VP_TODAS, '📋 Todos', null, state.vp.grupos.length);
   } else if(!linId){
-    html = lineasCat.map(l=> navTile('lin', l.id, l.nombre, imgLin(l), state.vp.grupos.filter(g=>g._lin===l.id).length)).join('')
+    html = lineasCat.map(l=> navTile('lin', l.id, l.nombre, imgLin(l), state.vp.grupos.filter(g=>g._lin===l.id).length, vpColor(nombreCat || ''))).join('')
       + navTile('lin', VP_TODAS, '📋 Todos', null, state.vp.grupos.filter(g=>g._cat===catId).length);
   } else {
     let lista = state.vp.grupos;
-    if(catId !== VP_TODAS) lista = lista.filter(g=>g._cat===catId);
-    if(linId !== VP_TODAS) lista = lista.filter(g=>g._lin===linId);
+    if(catId === VP_TOP) lista = topGrupos;
+    else if(catId !== VP_TODAS) lista = lista.filter(g=>g._cat===catId);
+    if(catId !== VP_TOP && linId !== VP_TODAS) lista = lista.filter(g=>g._lin===linId);
     html = lista.length ? lista.map(vpTileProducto).join('') : '<div class="vp-vacio">No hay productos aquí.</div>';
   }
   grid.innerHTML = html || '<div class="vp-vacio">Aún no hay productos para mostrar.</div>';
   grid.scrollTop = 0;
   grid.querySelectorAll('[data-nav]').forEach(t=> t.addEventListener('click', ()=>{
-    if(t.dataset.nav === 'cat'){ state.vp.catId = t.dataset.id; state.vp.linId = (t.dataset.id === VP_TODAS) ? VP_TODAS : null; }
+    if(t.dataset.nav === 'cat'){ state.vp.catId = t.dataset.id; state.vp.linId = (t.dataset.id === VP_TODAS || t.dataset.id === VP_TOP) ? VP_TODAS : null; }
     else { state.vp.linId = t.dataset.id; }
     vpRender();
   }));
@@ -3890,25 +3942,27 @@ function vpRender(){
     t.addEventListener('click', ev=>{
       if(ev.target.closest('.vp-menos')){ vpQuitarUno(g.variantes[0]); return; }
       if(g.variantes.length > 1){ vpAbrirVariantes(g); return; }
+      if(g.variantes[0].fraccionable){ vpAbrirPeso(g.variantes[0]); return; }
       vpAgregarUno(g.variantes[0]);
     });
   });
   vpPintarCantidades();
 }
 function vpTileProducto(g){
-  const uno = g.variantes.length === 1, v = g.variantes[0];
+  const uno = g.variantes.length === 1, v = g.variantes[0], frac = uno && v.fraccionable;
   const precios = g.variantes.map(x=> x.precio === null ? null : precioMostrar(x)).filter(x=>x!==null);
   const sinPrecio = !precios.length;
   const desde = precios.length ? Math.min(...precios) : 0;
   const hayExistencia = g.variantes.some(x=>x.esServicio || x.stock > 0);
-  const sub = uno ? (v.esServicio ? 'servicio' : (v.stock > 0 ? `Existencia: ${v.stock}` : 'Sin existencia')) : `${g.variantes.length} opciones`;
-  return `<div class="vp-tile ${hayExistencia ? '' : 'vp-sin'}" data-p="${vpEsc(String(g.id))}" role="button" tabindex="0">
+  const sub = uno ? (v.esServicio ? 'servicio' : (v.stock > 0 ? `Existencia: ${frac ? +Number(v.stock).toFixed(3) + ' ' + vpUni(v) : v.stock}` : 'Sin existencia')) : `${g.variantes.length} opciones`;
+  return `<div class="vp-tile ${hayExistencia ? '' : 'vp-sin'}" data-p="${vpEsc(String(g.id))}" role="button" tabindex="0" style="border-top:5px solid ${vpColor(g._catNom || 'Otros')};">
     <span class="vp-badge"></span>
     <div class="vp-img" style="background:${vpBg(g.imagen, g.nombre)}">${vpImg(g.imagen, g.nombre)}</div>
     <div class="vp-nom">${vpEsc(g.nombre)}</div>
-    <div class="vp-pre">${sinPrecio ? '<span class="vp-sub">Sin precio</span>' : (uno ? '' : 'Desde ') + money(desde)}</div>
+    <div class="vp-pre">${sinPrecio ? '<span class="vp-sub">Sin precio</span>' : (uno ? '' : 'Desde ') + money(desde) + (frac ? ' /' + vpUni(v) : '')}</div>
     <div class="vp-sub">${vpEsc(sub)}</div>
-    ${uno ? '<div class="vp-step"><button type="button" class="vp-menos" aria-label="Quitar uno">−</button><button type="button" class="vp-mas" aria-label="Agregar uno">+</button></div>' : ''}
+    ${frac ? '<div class="vp-step"><button type="button" class="vp-menos" aria-label="Quitar del carrito">🗑</button><button type="button" class="vp-mas vp-pesar" aria-label="Pesar">⚖ Pesar</button></div>'
+      : (uno ? '<div class="vp-step"><button type="button" class="vp-menos" aria-label="Quitar uno">−</button><button type="button" class="vp-mas" aria-label="Agregar uno">+</button></div>' : '')}
   </div>`;
 }
 function vpCantidadDe(varianteId){ return state.carrito.filter(l=>l.varianteId===varianteId && !l.esEnvio).reduce((s,l)=>s+l.cantidad, 0); }
@@ -3917,16 +3971,111 @@ function vpQuitarUno(v){
   if(!v) return;
   const i = state.carrito.findIndex(l=>l.varianteId===v.varianteId && !l.esEnvio); if(i < 0) return;
   const l = state.carrito[i];
+  if(v.fraccionable){ state.carrito.splice(i, 1); renderCarrito(); return; } // por peso: el 🗑 quita la línea completa
   l.cantidad = Math.round((l.cantidad - 1) * 1000) / 1000;
   if(l.cantidad <= 0.0005) state.carrito.splice(i, 1);
   renderCarrito();
 }
+// ---- Fase 2: notas por artículo (sin cebolla, para llevar…) ----
+state.vp.notaIdx = null;
+function vpAbrirNota(i){
+  const l = state.carrito[i]; if(!l) return;
+  state.vp.notaIdx = i;
+  $('vp-nt-titulo').textContent = 'Nota: ' + l.nombre;
+  $('vp-nt-texto').value = l.nota || '';
+  $('vp-nt-chips').innerHTML = ['Sin cebolla','Sin picante','Poco picante','Para llevar','Sin sal','Extra queso'].map(t=>`<button type="button" data-t="${t}">${t}</button>`).join('');
+  $('vp-nt-chips').querySelectorAll('button').forEach(b=> b.addEventListener('click', ()=>{
+    const ta = $('vp-nt-texto'), t = b.dataset.t;
+    if(!ta.value.toLowerCase().includes(t.toLowerCase())) ta.value = (ta.value.trim() ? ta.value.trim() + ', ' : '') + t;
+    ta.focus();
+  }));
+  $('modal-vp-nota').classList.add('activo');
+  setTimeout(()=> $('vp-nt-texto').focus(), 50);
+}
+function vpCerrarNota(){ $('modal-vp-nota').classList.remove('activo'); state.vp.notaIdx = null; }
+function vpGuardarNota(txt){
+  const l = state.carrito[state.vp.notaIdx];
+  if(l){ const t = String(txt || '').trim().slice(0,120); if(t) l.nota = t; else delete l.nota; }
+  vpCerrarNota(); renderCarrito();
+}
+$('vp-nt-guardar').addEventListener('click', ()=> vpGuardarNota($('vp-nt-texto').value));
+$('vp-nt-quitar').addEventListener('click', ()=> vpGuardarNota(''));
+$('vp-nt-cancelar').addEventListener('click', vpCerrarNota);
+
+// ---- Fase 2: venta por peso / fracciones (kg, L, m) ----
+const VP_UNI = { KG:'kg', LT:'L', MTR:'m' };
+function vpUni(v){ return VP_UNI[v.unidadClave] || 'u'; }
+state.vp.pesando = null; state.vp.pzModo = 'cant';
+function vpPesoCalc(){
+  const v = state.vp.pesando; if(!v) return { qty:0, imp:0, ok:false };
+  const val = Number($('vp-pz-valor').value) || 0;
+  const p = (v.precio === null || v.precio === 0) ? null : precioMostrar(v);
+  let qty = 0, imp = 0;
+  if(state.vp.pzModo === 'imp'){ imp = val; qty = p ? Math.round(val / p * 1000) / 1000 : 0; }
+  else { qty = $('vp-pz-uni').value === 'g' ? val / 1000 : val; qty = Math.round(qty * 1000) / 1000; imp = p ? qty * p : 0; }
+  return { qty, imp, p, ok: qty > 0 };
+}
+function vpPesoPintar(){
+  const v = state.vp.pesando; if(!v) return;
+  const c = vpPesoCalc(), u = vpUni(v);
+  $('vp-pz-resumen').textContent = c.ok ? (`${c.qty} ${u}` + (c.p ? ` — ${money(c.imp)}` : ' — sin precio en esta lista')) : '—';
+  $('vp-pz-agregar').disabled = !c.ok || (state.vp.pzModo === 'imp' && !c.p);
+}
+function vpPesoModo(m){
+  const v = state.vp.pesando; if(!v) return;
+  state.vp.pzModo = m;
+  $('vp-pz-m-cant').classList.toggle('act', m === 'cant'); $('vp-pz-m-imp').classList.toggle('act', m === 'imp');
+  const u = vpUni(v), sel = $('vp-pz-uni');
+  if(m === 'imp') sel.innerHTML = '<option value="$">$</option>';
+  else sel.innerHTML = v.unidadClave === 'KG' ? '<option value="g">gramos</option><option value="kg">kg</option>' : `<option value="${u}">${u}</option>`;
+  sel.disabled = (m === 'imp') || v.unidadClave !== 'KG';
+  const pre = $('vp-pz-presets');
+  if(m === 'imp') pre.innerHTML = [20,50,100,200].map(x=>`<button type="button" data-v="${x}" data-u="$">$${x}</button>`).join('');
+  else if(v.unidadClave === 'KG') pre.innerHTML = [[100,'g','100 g'],[250,'g','¼ kg'],[500,'g','½ kg'],[750,'g','¾ kg'],[1,'kg','1 kg']].map(a=>`<button type="button" data-v="${a[0]}" data-u="${a[1]}">${a[2]}</button>`).join('');
+  else pre.innerHTML = [0.5,1,2,5].map(x=>`<button type="button" data-v="${x}" data-u="${u}">${x} ${u}</button>`).join('');
+  pre.querySelectorAll('button').forEach(b=> b.addEventListener('click', ()=>{ $('vp-pz-valor').value = b.dataset.v; if(b.dataset.u === 'g' || b.dataset.u === 'kg') sel.value = b.dataset.u; vpPesoPintar(); $('vp-pz-valor').focus(); }));
+  $('vp-pz-valor').value = ''; vpPesoPintar();
+}
+function vpAbrirPeso(v){
+  state.vp.pesando = v;
+  $('vp-pz-titulo').textContent = v.productoNombre || v.nombre;
+  const p = (v.precio === null || v.precio === 0) ? null : precioMostrar(v), u = vpUni(v), enCarro = vpCantidadDe(v.varianteId);
+  $('vp-pz-info').textContent = (p ? `${money(p)} por ${u}` : 'Sin precio en esta lista') + (v.esServicio ? '' : ` · Existencia: ${+Number(v.stock).toFixed(3)} ${u}`) + (enCarro ? ` · En el carrito: ${+enCarro.toFixed(3)} ${u}` : '');
+  $('modal-vp-peso').classList.add('activo');
+  vpPesoModo('cant');
+  setTimeout(()=> $('vp-pz-valor').focus(), 50);
+}
+function vpPesoCerrar(){ $('modal-vp-peso').classList.remove('activo'); state.vp.pesando = null; }
+function vpPesoAgregar(){
+  const v = state.vp.pesando, c = vpPesoCalc(); if(!v || !c.ok) return;
+  vpPesoCerrar();
+  agregarAlCarrito(v, null, c.qty);
+}
+$('vp-pz-m-cant').addEventListener('click', ()=> vpPesoModo('cant'));
+$('vp-pz-m-imp').addEventListener('click', ()=> vpPesoModo('imp'));
+$('vp-pz-valor').addEventListener('input', vpPesoPintar);
+$('vp-pz-uni').addEventListener('change', vpPesoPintar);
+$('vp-pz-valor').addEventListener('keydown', e=>{ if(e.key === 'Enter'){ e.preventDefault(); if(!$('vp-pz-agregar').disabled) vpPesoAgregar(); } if(e.key === 'Escape') vpPesoCerrar(); });
+$('vp-pz-cancelar').addEventListener('click', vpPesoCerrar);
+$('vp-pz-agregar').addEventListener('click', vpPesoAgregar);
+// La búsqueda del cajero también filtra los mosaicos; al pasar el foco a la cuadrícula se oculta la lista desplegable.
+function vpFiltrarBusqueda(q){
+  if(state.posModo !== 'visual'){ if(state.vp) state.vp.q = ''; return; }
+  q = q || '';
+  if(state.vp.q === q) return;
+  state.vp.q = q;
+  try{ vpRender(); }catch(e){ console.error('POS visual:', e); }
+}
+// (con una pausa corta: si se oculta en el mismo instante, la cuadrícula se recorre y se pierde el toque)
+buscarInput.addEventListener('blur', ()=>{ setTimeout(()=>{ if(state.posModo === 'visual' && document.activeElement !== buscarInput && buscarInput.value.trim()) $('resultados-busqueda').classList.add('vp-oculto'); }, 300); });
+buscarInput.addEventListener('focus', ()=> $('resultados-busqueda').classList.remove('vp-oculto'));
+$('resultados-busqueda').addEventListener('mousedown', e=> e.preventDefault()); // clic en la lista no le quita el foco al buscador
 function vpPintarBarraMov(){
   const t = $('tot-total'), a = $('tot-articulos'), p = $('vp-bm-total'), n = $('vp-bm-piezas');
   if(!p || !t) return;
   p.textContent = t.textContent;
-  const pz = (state.carrito||[]).filter(l=>!l.esEnvio).reduce((s,l)=>s+Number(l.cantidad||0),0);
-  n.textContent = (pz % 1 ? pz.toFixed(2) : pz) + (pz === 1 ? ' pieza' : ' piezas');
+  const pz = (state.carrito||[]).filter(l=>!l.esEnvio).length;
+  n.textContent = pz + (pz === 1 ? ' artículo' : ' artículos');
 }
 function vpIrA(sel){ const el = document.querySelector(sel); if(el) el.scrollIntoView({ behavior:'smooth', block:'start' }); }
 $('vp-bm-subir').addEventListener('click', ()=> vpIrA('#pantalla-pos .card'));
@@ -3940,7 +4089,8 @@ function vpPintarCantidades(){
     const g = state.vp.grupos.find(x=>String(x.id)===t.dataset.p); if(!g) return;
     const n = g.variantes.reduce((s,v)=> s + vpCantidadDe(v.varianteId), 0);
     const b = t.querySelector('.vp-badge'); if(!b) return;
-    b.textContent = n % 1 ? n.toFixed(2) : n; b.style.display = n > 0 ? 'flex' : 'none';
+    const v0 = g.variantes[0];
+    b.textContent = (g.variantes.length === 1 && v0.fraccionable) ? (+n.toFixed(3) + ' ' + vpUni(v0)) : (n % 1 ? n.toFixed(2) : n); b.style.display = n > 0 ? 'flex' : 'none';
     const m = t.querySelector('.vp-menos'); if(m) m.disabled = !(n > 0);
   });
   if($('modal-vp-variantes').classList.contains('activo') && state.vp.abierto) vpPintarVariantes();
