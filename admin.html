@@ -2213,6 +2213,15 @@
     <button class="btn-secundario" id="btn-guardar-restaurante" type="button">Guardar</button>
     <div id="empresa-restaurante-estado"></div>
 
+    <h3 style="margin-bottom:4px;border-top:1px solid var(--borde);padding-top:14px;">Venta sin existencias</h3>
+    <div class="campo"><label>Cuando se intenta vender más de lo que hay en inventario</label><select id="empresa-politica-stock" style="max-width:420px;">
+      <option value="permitir">Permitir (solo se marca “stock insuficiente” en el carrito)</option>
+      <option value="advertir">Advertir (preguntar “¿agregar de todos modos?”)</option>
+      <option value="bloquear">Bloquear (no dejar vender sin existencias)</option>
+    </select></div>
+    <p class="nota">Recomendado: tiendas con inventario al día → Advertir o Bloquear. Restaurantes y negocios que no llevan inventario → Permitir. Los servicios nunca se afectan.</p>
+    <div id="empresa-politica-stock-estado"></div>
+
     <h3 style="margin-bottom:4px;border-top:1px solid var(--borde);padding-top:14px;">Pagaré de ventas a crédito</h3>
     <p class="nota">Texto que se imprime en el ticket de una venta a crédito, arriba de la línea para la firma del cliente. Usa <code>{total}</code> y <code>{empresa}</code> donde quieras que aparezcan el importe y el nombre de la empresa — si lo dejas vacío, se usa un texto por default.</p>
     <div class="campo"><textarea id="empresa-texto-pagare" rows="3" placeholder="Recibí de conformidad los artículos de este ticket por un total de {total}, a crédito, y me comprometo a pagar dicho importe a {empresa}."></textarea></div>
@@ -2389,7 +2398,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.50.000';
+const APP_VERSION = '1.51.000';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -2839,6 +2848,7 @@ $('btn-config-empresa').addEventListener('click', ()=>{
   $('empresa-desglosar-impuestos').checked = state.desglosarImpuestos;
   $('empresa-desglosar-impuestos-estado').innerHTML = '';
   $('empresa-pos-modo').value = state.posModo || 'teclado'; $('empresa-pos-modo-estado').innerHTML = '';
+  $('empresa-politica-stock').value = state.politicaSinStock || 'permitir'; $('empresa-politica-stock-estado').innerHTML = '';
   $('empresa-es-restaurante').checked = !!state.esRestaurante; $('empresa-num-mesas').value = state.numMesas || 0; $('empresa-restaurante-estado').innerHTML = '';
   $('empresa-texto-pagare').value = state.textoPagare || '';
   $('empresa-texto-pagare-estado').innerHTML = '';
@@ -2905,6 +2915,16 @@ $('btn-guardar-restaurante').addEventListener('click', async ()=>{
   if(error){ $('empresa-restaurante-estado').innerHTML = `<div class="msg-error">${error.message}</div>`; return; }
   state.esRestaurante = es; state.numMesas = n; $('empresa-num-mesas').value = n;
   $('empresa-restaurante-estado').innerHTML = '<p class="nota">Guardado — se aplica la próxima vez que se abra o se recargue el Punto de Venta.</p>';
+});
+
+// ---------- POLÍTICA DE VENTA SIN EXISTENCIAS (empresas.politica_sin_stock) ----------
+$('empresa-politica-stock').addEventListener('change', async ()=>{
+  const nuevo = $('empresa-politica-stock').value, anterior = state.politicaSinStock || 'permitir';
+  $('empresa-politica-stock-estado').innerHTML = '<p class="nota">Guardando…</p>';
+  const { error } = await sb.from('empresas').update({ politica_sin_stock: nuevo }).eq('id', state.empresaId);
+  if(error){ $('empresa-politica-stock').value = anterior; $('empresa-politica-stock-estado').innerHTML = `<div class="msg-error">${error.message}</div>`; return; }
+  state.politicaSinStock = nuevo;
+  $('empresa-politica-stock-estado').innerHTML = '<p class="nota">Guardado — se aplica la próxima vez que se abra o se recargue el Punto de Venta.</p>';
 });
 
 // ---------- MODO DE CAPTURA DEL POS (empresas.pos_modo: 'teclado' | 'visual') ----------
@@ -3149,6 +3169,7 @@ async function iniciarSesionApp(){
   state.textoPagare = empresa.texto_pagare || '';
   state.posModo = empresa.pos_modo === 'visual' ? 'visual' : 'teclado';
   state.esRestaurante = !!empresa.es_restaurante; state.numMesas = Number(empresa.num_mesas) || 0;
+  state.politicaSinStock = ['advertir','bloquear'].includes(empresa.politica_sin_stock) ? empresa.politica_sin_stock : 'permitir';
 
   const { data: regimenesFiscales } = await sb.from('regimenes_fiscales_sat').select('*').order('orden');
   state.regimenesFiscales = regimenesFiscales || [];

@@ -995,7 +995,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.17.001';
+const APP_VERSION = '1.18.001';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -1962,6 +1962,7 @@ async function iniciarSesionApp(){
   state.posModo = empresa.pos_modo === 'visual' ? 'visual' : 'teclado';
   state.posModoEmpresa = state.posModo;
   state.esRestaurante = !!empresa.es_restaurante; state.numMesas = Number(empresa.num_mesas) || 0;
+  state.politicaSinStock = ['advertir','bloquear'].includes(empresa.politica_sin_stock) ? empresa.politica_sin_stock : 'permitir';
   try{ if(state.posModo === 'visual' && localStorage.getItem('pos_vista_equipo') === 'teclado') state.posModo = 'teclado'; }catch(e){}
   state.logoUrl = empresa.logo_url || '';
   state.textoPagare = empresa.texto_pagare || '';
@@ -2857,6 +2858,17 @@ function renderResultados(q){
 // validado y registrado como incidente — nunca lo llama nada más directamente.
 // Regresa true si se agregó, false si se rechazó o si se abrió el modal de precio de emergencia
 // (agregarAlCarrito se vuelve a llamar sola cuando ese modal se confirma).
+// Política de venta sin existencias (Admin → Configuración de empresa): permitir / advertir / bloquear.
+state.sinStockOk = new Set();
+function stockPermiteVender(nombre, varianteId, esServicio, stock, cantidadTotal){
+  if(state.politicaSinStock === 'permitir' || esServicio) return true;
+  if(cantidadTotal <= Number(stock || 0) + 0.0005) return true;
+  const msg = `No hay existencias suficientes de «${nombre}» (hay ${+Number(stock || 0).toFixed(3)}, se piden ${+Number(cantidadTotal).toFixed(3)}).`;
+  if(state.politicaSinStock === 'bloquear'){ try{ vpToast('🚫 ' + msg); }catch(e){} $('cobro-error').innerHTML = `<div class="msg-error">${domEsc(msg)} No se puede vender sin existencias.</div>`; return false; }
+  if(state.sinStockOk.has(varianteId)) return true;
+  if(!confirm(msg + '\n\n¿Agregar de todos modos?')) return false;
+  state.sinStockOk.add(varianteId); return true;
+}
 function agregarAlCarrito(producto, codigoEscaneado, cantidadAgregar, precioEmergencia){
   if(typeof restEsAgotado === 'function' && restEsAgotado(producto)){ vpToast('🚫 AGOTADO: ' + (producto.productoNombre || producto.nombre) + ' — ya no hay por hoy.'); return false; }
   // Ronda 56 — precio de respaldo: si el producto no tiene precio en la lista de esta venta, se usa
@@ -2884,6 +2896,8 @@ function agregarAlCarrito(producto, codigoEscaneado, cantidadAgregar, precioEmer
     return false;
   }
   const cantidad = (Number(cantidadAgregar) > 0) ? Number(cantidadAgregar) : 1;
+  { const ya = state.carrito.find(l=>l.varianteId===producto.varianteId);
+    if(!stockPermiteVender(producto.productoNombre || producto.nombre, producto.varianteId, !!producto.esServicio, producto.stock, (ya ? ya.cantidad : 0) + cantidad)) return false; }
   // Ronda 55: máximo por ticket de un combo — no acumulado entre visitas, se valida solo contra lo
   // que ya lleva ESTE carrito (el respaldo real, que nunca se puede evadir, es el de registrar_venta
   // en el servidor; esto es solo para avisarle al cajero antes de llegar a cobrar).
@@ -3070,6 +3084,7 @@ function renderCarrito(){
   body.querySelectorAll('.cant-input').forEach(inp=>{
     inp.addEventListener('change', ()=>{
       const i = Number(inp.dataset.idx);
+      const antes = state.carrito[i].cantidad;
       if(inp.dataset.frac){
         const v = Math.round(parseFloat(inp.value)*1000)/1000;
         state.carrito[i].cantidad = (isNaN(v) || v < 0.001) ? 1 : v;
@@ -3077,6 +3092,8 @@ function renderCarrito(){
         const val = parseInt(inp.value,10);
         state.carrito[i].cantidad = (isNaN(val) || val < 1) ? 1 : val;
       }
+      { const L = state.carrito[i], serv = !!state.catalogo.find(x=>x.varianteId === L.varianteId)?.esServicio;
+        if(L.cantidad > antes && !stockPermiteVender(L.nombre, L.varianteId, serv, L.stock, L.cantidad)) L.cantidad = antes; }
       renderCarrito();
     });
   });
@@ -5120,6 +5137,7 @@ $('ticket-imprimir').addEventListener('click', ()=>{ window.print(); setTimeout(
 
 function reiniciarVenta(){
   state.carrito = [];
+  state.sinStockOk = new Set();
   state.propinaPct = null; state.propinaMonto = 0; if($('propina-monto')) $('propina-monto').value = ''; state.division = null; if(typeof pintarBtnDividir === 'function') pintarBtnDividir();
   state.ticketEsperaId = null; // (si seguía retomado, el ticket ya se cobró/guardó antes; nunca se borra aquí)
   if($('espera-nota')) $('espera-nota').value = '';
