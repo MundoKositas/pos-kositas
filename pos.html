@@ -1006,7 +1006,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.22.000';
+const APP_VERSION = '1.22.001';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -3084,7 +3084,7 @@ function renderCarrito(){
       <td class="num">${descUnitario>0 ? money(descUnitario) : '—'}</td>
       <td class="num">${sinPrecio ? '<span class="stock-bajo">Sin precio</span>' : money(precioMostrar(l))}</td>
       <td class="num">${sinPrecio ? '<span class="stock-bajo">—</span>' : money(importeMostrarLinea(l))}</td>
-      <td style="white-space:nowrap;">${l.esEnvio ? '' : `<button class="btn-gris nota-linea" data-idx="${i}" title="Nota del artículo (ej. sin cebolla)">📝</button> <button class="btn-gris editar-linea" data-idx="${i}" title="Cambiar lista de precio, descuento o precio manual">✎</button> <button class="quitar" data-idx="${i}">Quitar</button>`}</td>
+      <td style="white-space:nowrap;">${l.esEnvio ? '' : `${restActivo() ? `<button class="btn-gris nota-linea" data-idx="${i}" title="Nota del artículo (ej. sin cebolla)">📝</button> ` : ''}<button class="btn-gris editar-linea" data-idx="${i}" title="Cambiar lista de precio, descuento o precio manual">✎</button> <button class="quitar" data-idx="${i}">Quitar</button>`}</td>
     </tr>`;
   }).join('');
   body.querySelectorAll('.editar-producto-link').forEach(a=>{

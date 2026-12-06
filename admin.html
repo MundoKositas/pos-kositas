@@ -2462,7 +2462,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.55.001';
+const APP_VERSION = '1.55.002';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -11092,7 +11092,7 @@ async function rpCargarConfig(){
   $('rp-cfg-envio').value = c.envio_base ?? 35; $('rp-cfg-banco').value = c.datos_bancarios || '';
   $('rp-cfg-anticipacion').value = c.anticipacion_horas ?? 0;
   $('rp-cfg-ofrece-dom').checked = c.ofrece_domicilio !== false;
-  rpPintarModalidad();
+  rpPintarModalidad(); rpAplicarOfreceDom();
 }
 // ----- Horarios de entrega (reparto_ventanas / reparto_excepciones) -----
 const RP_DIAS = [[1,'Lun'],[2,'Mar'],[3,'Mié'],[4,'Jue'],[5,'Vie'],[6,'Sáb'],[0,'Dom']];
@@ -11153,6 +11153,13 @@ function rpPintarModalidad(){
   rpCargarVentanas(); rpCargarExc();
 }
 $('rp-mod-dom').addEventListener('click', ()=>{ state.rpModalidad = 'domicilio'; rpPintarModalidad(); });
+// Con «A domicilio» apagado solo se editan los horarios de recoger en tienda.
+function rpAplicarOfreceDom(){
+  const on = $('rp-cfg-ofrece-dom').checked;
+  $('rp-mod-dom').disabled = !on; $('rp-mod-dom').style.opacity = on ? '' : '.45'; $('rp-mod-dom').title = on ? '' : 'Desactivado: no se ofrece servicio a domicilio';
+  if(!on && state.rpModalidad !== 'tienda'){ state.rpModalidad = 'tienda'; rpPintarModalidad(); rpCargarVentanas(); rpCargarExc(); }
+}
+$('rp-cfg-ofrece-dom').addEventListener('change', rpAplicarOfreceDom);
 $('rp-mod-tienda').addEventListener('click', ()=>{ state.rpModalidad = 'tienda'; rpPintarModalidad(); });
 $('rp-vent-agregar').addEventListener('click', async ()=>{
   $('rp-vent-error').innerHTML = '';
