@@ -340,6 +340,7 @@ body.rol-solo-cocina #btn-tickets-espera, body.rol-solo-cocina #btn-mesas-hdr, b
           <button class="btn-secundario" id="btn-mesa-actual" style="display:none;flex:2 1 220px;">🪑 Elegir mesa</button>
           <button class="btn-secundario" id="btn-poner-en-espera" style="flex:1 1 200px;">🕓 Poner en espera</button>
           <button class="btn-secundario" id="btn-comanda" style="display:none;flex:1 1 48%;">🍳 Enviar a cocina</button>
+          <button class="btn-secundario" id="btn-dividir" style="display:none;flex:1 1 48%;">✂ Dividir cuenta</button>
           <button class="btn-secundario" id="btn-mesas" style="display:none;flex:1 1 48%;">🍽 Mesas</button>
         </div>
       </div>
@@ -370,6 +371,17 @@ body.rol-solo-cocina #btn-tickets-espera, body.rol-solo-cocina #btn-mesas-hdr, b
           <div class="linea" id="fila-tot-subtotal"><span>Subtotal</span><span id="tot-subtotal">$0.00</span></div>
           <div id="tot-impuestos-lista"></div>
           <div class="linea total-final"><span>Total</span><span id="tot-total">$0.00</span></div>
+          <div id="fila-propina" style="display:none;margin-top:6px;">
+            <div class="linea"><span>🙏 Propina <span class="nota">(opcional)</span></span><span id="tot-propina">$0.00</span></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px;">
+              <button type="button" class="btn-gris prop-b" data-p="0">Sin</button>
+              <button type="button" class="btn-gris prop-b" data-p="10">10%</button>
+              <button type="button" class="btn-gris prop-b" data-p="15">15%</button>
+              <button type="button" class="btn-gris prop-b" data-p="20">20%</button>
+              <input type="text" inputmode="decimal" id="propina-monto" class="money-input" placeholder="Otro monto" style="flex:1 1 90px;min-width:90px;">
+            </div>
+            <div class="linea total-final" id="fila-con-propina" style="display:none;"><span>Total a cobrar</span><span id="tot-con-propina">$0.00</span></div>
+          </div>
         </div>
         <div id="pagos-lista" style="margin-top:14px;"></div>
         <button class="btn-secundario" id="btn-agregar-pago" style="width:100%;margin-top:6px;">+ Forma de pago <span class="tecla">F2</span></button>
@@ -535,6 +547,16 @@ body.rol-solo-cocina #btn-tickets-espera, body.rol-solo-cocina #btn-mesas-hdr, b
     <div id="vp-cm-lista" style="margin:6px 0 10px;"></div>
     <div id="vp-cm-error"></div>
     <div class="acciones"><button class="btn-gris" id="vp-cm-cancelar">Cancelar</button><button class="btn-secundario" id="vp-cm-enviar-imp">🖨 Enviar e imprimir</button><button class="btn-primario" id="vp-cm-enviar">Enviar a cocina</button></div>
+  </div>
+</div>
+<div class="modal-fondo" id="modal-dividir">
+  <div class="modal" style="max-width:520px;max-height:92vh;overflow:auto;">
+    <h2>✂ Dividir cuenta</h2>
+    <p class="nota">Elige cuánto de cada platillo se cobra AHORA. Lo demás se queda abierto en la mesa para cobrarse después.</p>
+    <div id="dv-lista"></div>
+    <div class="linea total-final" style="margin-top:8px;"><span>A cobrar ahora</span><span id="dv-total">$0.00</span></div>
+    <div id="dv-error"></div>
+    <div class="acciones"><button class="btn-gris" id="dv-cancelar">Cancelar</button><button class="btn-primario" id="dv-ok">Cobrar esta parte</button></div>
   </div>
 </div>
 <div class="modal-fondo" id="modal-vp-mesas">
@@ -973,7 +995,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.16.001';
+const APP_VERSION = '1.17.001';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -1784,7 +1806,7 @@ habilitarEnterSecuencial($('modal-cerrar-caja'), $('cierre-confirmar'));
 function usarFormaPagoUnica(nombreForma){
   if(state.carrito.length===0) return;
   const forma = state.formasPago.find(f=>f.nombre===nombreForma);
-  const { total } = calcularTotales();
+  const total = totalACobrar();
   if(!forma || total<=0) return;
   const linea = { formaPagoId: forma.id, monto: total.toFixed(2), referencia: '' };
   if(forma.nombre === 'Efectivo') linea.recibido = total.toFixed(2);
@@ -3065,7 +3087,7 @@ function renderCarrito(){
     btn.addEventListener('click', ()=>abrirEditarLinea(Number(btn.dataset.idx)));
   });
   body.querySelectorAll('.quitar').forEach(btn=>{
-    btn.addEventListener('click', async ()=>{ const l = state.carrito[Number(btn.dataset.idx)]; if(!(await restPuedeQuitarEnviado(l))) return; const i = state.carrito.indexOf(l); if(i < 0) return; state.carrito.splice(i,1); renderCarrito(); if(Number(l.enviado) > 0) restAvisarCancelacion(l.nombre, Number(l.enviado)); });
+    btn.addEventListener('click', async ()=>{ const l = state.carrito[Number(btn.dataset.idx)]; const r = await restPuedeQuitarEnviado(l); if(!r) return; const i = state.carrito.indexOf(l); if(i < 0) return; const enCocina = restEnCocinaDe(l); state.carrito.splice(i,1); renderCarrito(); if(r === 2 && Number(l.enviado) > 0) restAvisarCancelacion(l.nombre, Math.min(Number(l.enviado), enCocina)); });
   });
   if(_crecio){ const ts = body.closest('.tabla-scroll'); if(ts) ts.scrollTop = ts.scrollHeight; }
   recalcularTotales();
@@ -3483,8 +3505,17 @@ function faltaAutorizacion(){
 
 // Para pagos en efectivo: si el cajero captura "Recibió", el monto que realmente se aplica
 // a la venta se limita a lo que falte por cobrar — el resto es cambio, nunca se registra como pago.
-function sincronizarPagos(){
+// Propina (restaurante): se suma a lo que se cobra, pero NO es venta del negocio (se guarda aparte en ventas.propina).
+state.propinaPct = null; state.propinaMonto = 0;
+function propinaActual(){
+  if(!restActivo() || state.domicilio) return 0;
   const { total } = calcularTotales();
+  const p = state.propinaPct != null ? redondear2(total * state.propinaPct / 100) : redondear2(Number(state.propinaMonto) || 0);
+  return p > 0 && state.carrito.length ? p : 0;
+}
+function totalACobrar(){ return redondear2(calcularTotales().total + propinaActual()); }
+function sincronizarPagos(){
+  const total = totalACobrar();
   let acumulado = 0;
   state.pagos.forEach(p=>{
     const forma = state.formasPago.find(f=>f.id===p.formaPagoId);
@@ -3518,9 +3549,15 @@ function recalcularTotales(){
     `<div class="linea"><span>${d.nombre}</span><span>${money(d.monto)}</span></div>`
   ).join('');
   $('tot-total').textContent = money(total);
+  const propina = propinaActual(); const aCobrar = redondear2(total + propina);
+  $('fila-propina').style.display = (restActivo() && !state.domicilio) ? '' : 'none';
+  $('tot-propina').textContent = money(propina);
+  $('fila-con-propina').style.display = propina > 0 ? 'flex' : 'none';
+  $('tot-con-propina').textContent = money(aCobrar);
+  document.querySelectorAll('.prop-b').forEach(b=> b.classList.toggle('btn-primario', state.propinaPct !== null ? Number(b.dataset.p) === state.propinaPct : (Number(b.dataset.p) === 0 && !(Number(state.propinaMonto) > 0))));
   const pagado = state.pagos.reduce((s,p)=>s+(parseMoney(p.monto)||0),0);
   $('tot-pagado').textContent = money(pagado);
-  const restante = Math.max(0, total - pagado);
+  const restante = Math.max(0, aCobrar - pagado);
   $('tot-restante').textContent = money(restante);
   const cambioTotal = state.pagos.reduce((s,p)=>s+(p.cambio||0),0);
   $('tot-cambio').textContent = money(cambioTotal);
@@ -3536,9 +3573,9 @@ function recalcularTotales(){
   $('pago-aviso').textContent = sinPrecio
     ? 'Hay un artículo sin precio en la lista elegida — cambia la lista de precios del ticket, o de ese artículo con el ícono ✎, o quítalo para poder cobrar.'
     : (faltaAuth ? 'Falta capturar el número de autorización de un pago con tarjeta.' : '');
-  $('btn-cobrar').disabled = state.carrito.length===0 || pagado < total - 0.001 || faltaAuth || sinPrecio || !!state.domicilio;
+  $('btn-cobrar').disabled = state.carrito.length===0 || pagado < aCobrar - 0.001 || faltaAuth || sinPrecio || !!state.domicilio;
   // Venta a domicilio: no se cobra en caja (el repartidor cobra al entregar), así que no se agregan formas de pago.
-  $('btn-agregar-pago').disabled = !!state.domicilio || (pagado >= total - 0.001 && total > 0) || formasDisponiblesNuevaLinea().length===0;
+  $('btn-agregar-pago').disabled = !!state.domicilio || (pagado >= aCobrar - 0.001 && aCobrar > 0) || formasDisponiblesNuevaLinea().length===0;
   // Ronda 22: "Cargar a crédito del cliente" no depende de haber capturado formas de pago (al
   // contrario, se usa en vez de eso) — solo de que el carrito no esté vacío, que todo tenga precio,
   // y de que el cliente elegido no sea "Público en general" (el resto de las reglas de negocio —
@@ -3561,11 +3598,20 @@ function formasDisponiblesNuevaLinea(idxPropio){
   });
 }
 
+document.querySelectorAll('.prop-b').forEach(b=> b.addEventListener('click', ()=>{
+  const p = Number(b.dataset.p);
+  state.propinaPct = p > 0 ? p : null; state.propinaMonto = 0; $('propina-monto').value = '';
+  if(state.pagos.length){ state.pagos = []; renderPagos(); } else recalcularTotales();
+}));
+$('propina-monto').addEventListener('input', ()=>{
+  state.propinaPct = null; state.propinaMonto = parseMoney($('propina-monto').value) || 0;
+  if(state.pagos.length){ state.pagos = []; renderPagos(); } else recalcularTotales();
+});
 $('btn-agregar-pago').addEventListener('click', ()=>{
   if(state.domicilio) return;
   const disponibles = formasDisponiblesNuevaLinea();
   if(disponibles.length===0) return;
-  const { total } = calcularTotales();
+  const total = totalACobrar();
   const pagado = state.pagos.reduce((s,p)=>s+(parseMoney(p.monto)||0),0);
   const restante = Math.max(0, total - pagado);
   state.pagos.push({ formaPagoId: disponibles[0].id, monto: restante.toFixed(2), referencia:'' });
@@ -3688,6 +3734,7 @@ function construirDetalleYVentaBase(tipoVenta){
     sesion_caja_id: state.sesionCaja.id, cliente_id: state.clienteId, usuario_id: state.usuario.id,
     lista_precio_id: state.listaPrecioId, periodo_operacion_id: state.periodoOperacionId,
     tipo_venta: tipoVenta, subtotal, descuento_total: descuentoTotalVenta, impuesto_total: impuesto, total,
+    propina: tipoVenta === 'contado' ? propinaActual() : 0,
   };
   return { subtotal, impuesto, desglose, total, payloadDetalle, payloadVenta };
 }
@@ -3759,8 +3806,8 @@ async function finalizarVentaRegistrada(ventaId, payloadVenta, desglose){
 $('btn-cobrar').addEventListener('click', async ()=>{
   if(document.body.classList.contains('rol-limitado')) return;
   $('cobro-error').innerHTML = '';
-  if(restActivo() && restMesa() && !restEsLlevar(restMesa())){
-    const abiertas = state.rest.comandas.filter(c=>c.mesa === restMesa() && !c.pagada);
+  if(restActivo() && restMesa() && !restEsLlevar(restMesa()) && !state.division){
+    const abiertas = state.rest.comandas.filter(c=>c.mesa === restMesa() && !c.pagada && !restEsAvisoCancel(c));
     if(abiertas.length && !confirm(`La mesa ${restMesa()} aún tiene pedidos en cocina sin entregar.\n\n¿Cobrar de todos modos? (Cocina los verá marcados como PAGADO.)`)) return;
   }
   if(state.modoSinConexion){
@@ -3835,9 +3882,10 @@ $('btn-credito-cliente').addEventListener('click', async ()=>{
 });
 
 function mostrarTicket(ventaId, venta, desglose, folioProvisional){
-  liberarTicketRetomado();
+  const eraDivision = !!state.division;
+  if(eraDivision) dvGuardarResto(); else liberarTicketRetomado();
   try{
-    const mesaPag = restActivo() ? restMesa() : '';
+    const mesaPag = (restActivo() && !eraDivision) ? restMesa() : '';
     if(mesaPag && !state.modoSinConexion) sb.from('comandas').update({ pagada: true }).eq('sucursal_id', state.sucursalId).eq('mesa', mesaPag).in('estado', ['pendiente','lista']).then(({ error })=>{ if(error) console.error('pagada:', error); else restCargar(); });
   }catch(e){ console.error(e); }
   const cliente = state.clientes.find(c=>c.id===state.clienteId);
@@ -3887,6 +3935,7 @@ function mostrarTicket(ventaId, venta, desglose, folioProvisional){
       ` : ''}
       ${descuentoTotalTicket > 0 ? `<div class="linea"><span>Descuento aplicado</span><span>−${money(descuentoTotalTicket)}</span></div>` : ''}
       <div class="linea total-final"><span>Total${state.desglosarImpuestos ? '' : ' (impuestos incluidos)'}</span><span>${money(venta.total)}</span></div>
+      ${Number(venta.propina) > 0 ? `<div class="linea"><span>Propina</span><span>${money(venta.propina)}</span></div><div class="linea total-final"><span>Total pagado</span><span>${money(Number(venta.total) + Number(venta.propina))}</span></div>` : ''}
     </div>
     ${state.domicilio ? `
     <p class="nota" style="margin-top:12px;font-weight:700;">${state.domicilio.metodoPago === 'transferencia' ? 'El cliente paga por transferencia (ya o al recibir).' : 'El cliente paga en efectivo' + (state.domicilio.pagaCon ? ' · paga con ' + money(state.domicilio.pagaCon) + ' · cambio a llevar: ' + money(Math.max(0, state.domicilio.pagaCon - venta.total)) : '') + '.'}</p>
@@ -4081,10 +4130,10 @@ function vpQuitarUno(v){
     restPuedeQuitarEnviado(l).then(ok=>{
       if(!ok) return;
       const j = state.carrito.indexOf(l); if(j < 0) return;
-      const quitado = v.fraccionable ? Number(l.enviado) : Math.min(1, Number(l.enviado));
+      const quitado = Math.min(v.fraccionable ? Number(l.enviado) : 1, restEnCocinaDe(l));
       if(v.fraccionable){ state.carrito.splice(j, 1); }
       else { l.cantidad = Math.round((l.cantidad - 1) * 1000) / 1000; l.enviado = Math.min(Number(l.enviado), Math.max(0, l.cantidad)); if(l.cantidad <= 0.0005) state.carrito.splice(j, 1); }
-      renderCarrito(); restAvisarCancelacion(l.nombre, quitado);
+      renderCarrito(); if(ok === 2) restAvisarCancelacion(l.nombre, quitado);
     });
     return;
   }
@@ -4101,7 +4150,7 @@ function restSetMesa(n){ $('espera-nota').value = String(n); restPintarMesaActua
 function restPintarMesaActual(){ const b = $('btn-mesa-actual'); if(b) b.textContent = restMesa() ? `🪑 Mesa ${restMesa()} (cambiar)` : '🪑 Elegir mesa'; }
 function restAplicarModo(){
   const on = restActivo();
-  ['btn-comanda','btn-mesas','btn-mesa-actual','btn-mesas-hdr','btn-cocina','btn-entregas'].forEach(id=>{ const b = $(id); if(b) b.style.display = on ? '' : 'none'; });
+  ['btn-comanda','btn-dividir','btn-mesas','btn-mesa-actual','btn-mesas-hdr','btn-cocina','btn-entregas'].forEach(id=>{ const b = $(id); if(b) b.style.display = on ? '' : 'none'; });
   $('espera-nota').style.display = on ? 'none' : '';
   if(!on) return;
   restPintarMesaActual();
@@ -4232,9 +4281,21 @@ async function restConfirmarConPin(msg, etiqueta){
   const r = await pedirAutorizacionSupervisor('pos.cancelar_venta', etiqueta);
   return !!r;
 }
+const restEsAvisoCancel = c=> (c.items || []).length > 0 && (c.items || []).every(i=>String(i.nombre || '').startsWith('❌ CANCELADO'));
+// Cuánto de ese platillo sigue SIN salir de cocina (comandas pendientes de la mesa actual).
+function restEnCocinaDe(l){
+  const mesa = restMesa();
+  return state.rest.comandas.filter(c=>c.mesa === mesa && c.estado === 'pendiente' && !restEsAvisoCancel(c))
+    .reduce((t, c)=> t + (c.items || []).filter(i=>i.nombre === l.nombre).reduce((x, i)=> x + Number(i.cantidad || 0), 0), 0);
+}
+// 0 = no autorizado · 1 = autorizado, ya salió de cocina (solo se quita de la cuenta) · 2 = autorizado y aún está en cocina (se avisa a cocina)
 async function restPuedeQuitarEnviado(l){
-  if(!restActivo() || !(Number(l && l.enviado) > 0)) return true;
-  return await restConfirmarConPin('Ese platillo ya se envió a cocina. ¿Quitarlo de todos modos?', 'quitar un platillo ya enviado a cocina');
+  if(!restActivo() || !(Number(l && l.enviado) > 0)) return 2;
+  const enCocina = restEnCocinaDe(l) > 0;
+  const ok = enCocina
+    ? await restConfirmarConPin('Ese platillo todavía está en cocina. ¿Quitarlo? Se avisará a cocina que no lo prepare.', 'quitar un platillo que sigue en cocina')
+    : await restConfirmarConPin('Ese platillo ya salió de cocina y se entregó. ¿Quitarlo de la cuenta de todos modos? (Cocina no recibirá aviso.)', 'quitar de la cuenta un platillo ya entregado');
+  return ok ? (enCocina ? 2 : 1) : 0;
 }
 // Cocina ve una tarjeta "CANCELADO" para no preparar (o tirar) lo que ya no se va a entregar.
 async function restAvisarCancelacion(nombre, cantidad){
@@ -4433,7 +4494,75 @@ async function restRetenerAuto(mesa){
     $('cobro-error').innerHTML = `<div class="msg-error">Se envió a cocina, pero no se pudo dejar la cuenta en espera: ${mensajeErrorAmigable(e)}. Usa "Poner en espera".</div>`;
   }
 }
-$('btn-comanda').addEventListener('click', vpAbrirComanda);
+$('btn-comanda').addEventListener('click', ()=>{ if(state.division){ $('cobro-error').innerHTML = '<div class="msg-error">Estás cobrando una parte de la cuenta. Termina el cobro (o deshaz la división) antes de enviar a cocina.</div>'; return; } vpAbrirComanda(); });
+// ---- Dividir cuenta: cobra solo una parte; el resto queda en el ticket de la mesa hasta que se cobre ----
+function dvLineasTicket(arr){
+  return arr.map(l=>({
+    varianteId: l.varianteId, cantidad: l.cantidad, listaPrecioId: l.listaPrecioId,
+    descuentoTipo: l.descuentoTipo, descuentoValor: l.descuentoValor, descuentoOrigen: l.descuentoOrigen,
+    precioManual: l.precioManual, autorizaciones: l.autorizaciones, nota: l.nota || null, enviado: l.enviado || 0,
+  }));
+}
+function dvTotalDe(lineas){ const guardado = state.carrito; state.carrito = lineas; try{ return calcularTotales().total; } finally { state.carrito = guardado; } }
+function dvPintar(){
+  const sel = state.dvSel || {};
+  $('dv-lista').innerHTML = state.carrito.map((l,i)=>{
+    const frac = !!state.catalogo.find(p=>p.varianteId === l.varianteId)?.fraccionable;
+    const paso = frac ? 0.1 : 1;
+    return `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #eee;">
+      <span style="flex:1;font-weight:600;">${domEsc(l.nombre)}<span class="nota"> · tiene ${+Number(l.cantidad).toFixed(3)}</span></span>
+      <button type="button" class="btn-gris dv-menos" data-i="${i}" style="min-width:40px;min-height:40px;">−</button>
+      <strong style="min-width:38px;text-align:center;">${+Number(sel[i] || 0).toFixed(3)}</strong>
+      <button type="button" class="btn-gris dv-mas" data-i="${i}" data-paso="${paso}" style="min-width:40px;min-height:40px;">+</button>
+    </div>`;
+  }).join('');
+  $('dv-lista').querySelectorAll('.dv-menos').forEach(b=> b.addEventListener('click', ()=>{ const i = +b.dataset.i; state.dvSel[i] = Math.max(0, Math.round(((state.dvSel[i]||0) - (state.catalogo.find(p=>p.varianteId === state.carrito[i].varianteId)?.fraccionable ? 0.1 : 1))*1000)/1000); dvPintar(); }));
+  $('dv-lista').querySelectorAll('.dv-mas').forEach(b=> b.addEventListener('click', ()=>{ const i = +b.dataset.i; state.dvSel[i] = Math.min(Number(state.carrito[i].cantidad), Math.round(((state.dvSel[i]||0) + Number(b.dataset.paso))*1000)/1000); dvPintar(); }));
+  const parte = state.carrito.map((l,i)=> (sel[i] > 0 ? { ...l, cantidad: sel[i] } : null)).filter(Boolean);
+  $('dv-total').textContent = money(parte.length ? dvTotalDe(parte) : 0);
+}
+$('btn-dividir').addEventListener('click', ()=>{
+  $('cobro-error').innerHTML = ''; $('dv-error').innerHTML = '';
+  if(state.division){ // ya dividida: deshacer
+    if(!confirm('¿Deshacer la división y volver a la cuenta completa?')) return;
+    state.carrito = state.division.original; state.division = null; renderCarrito(); recalcularTotales(); pintarBtnDividir(); return;
+  }
+  if(!state.carrito.length){ $('cobro-error').innerHTML = '<div class="msg-error">No hay artículos en el carrito.</div>'; return; }
+  if(state.domicilio){ $('cobro-error').innerHTML = '<div class="msg-error">No se puede dividir una venta a domicilio.</div>'; return; }
+  if(!restMesa()){ restAbrirMesas(n=>{ restSetMesa(n); $('btn-dividir').click(); }, true); return; }
+  state.dvSel = {}; dvPintar();
+  $('modal-dividir').classList.add('activo');
+});
+function pintarBtnDividir(){ $('btn-dividir').textContent = state.division ? '↩ Deshacer división' : '✂ Dividir cuenta'; $('btn-dividir').classList.toggle('btn-peligro', !!state.division); }
+$('dv-cancelar').addEventListener('click', ()=> $('modal-dividir').classList.remove('activo'));
+$('dv-ok').addEventListener('click', ()=>{
+  const sel = state.dvSel || {};
+  const parte = [], resto = [];
+  state.carrito.forEach((l,i)=>{
+    const p = Math.min(Number(l.cantidad), Number(sel[i] || 0)), r = Math.round((Number(l.cantidad) - p) * 1000) / 1000;
+    if(p > 0.0005) parte.push({ ...l, cantidad: p });
+    if(r > 0.0005) resto.push({ ...l, cantidad: r, enviado: Math.min(Number(l.enviado || 0), r) });
+  });
+  if(!parte.length){ $('dv-error').innerHTML = '<div class="msg-error">Elige al menos un artículo para cobrar ahora.</div>'; return; }
+  if(!resto.length){ $('dv-error').innerHTML = '<div class="msg-error">Elegiste todo: mejor cobra la cuenta completa.</div>'; return; }
+  state.division = { original: state.carrito, resto, restoTotal: redondear2(dvTotalDe(resto)), ticketId: state.ticketEsperaId, mesa: restMesa() };
+  state.carrito = parte; $('modal-dividir').classList.remove('activo');
+  renderCarrito(); recalcularTotales(); pintarBtnDividir();
+  $('cobro-error').innerHTML = `<div class="msg-ok" style="background:#eef6ff;border:1px solid #b9d6f5;border-radius:8px;padding:8px;">✂ Cobrando una parte. El resto (${money(state.division.restoTotal)}) queda abierto en la mesa ${domEsc(state.division.mesa)}.</div>`;
+});
+// Al cobrar la parte: el resto se queda como ticket en espera de la mesa (nunca se pierde: antes de cobrar el ticket original sigue intacto).
+async function dvGuardarResto(){
+  const d = state.division; if(!d) return;
+  state.division = null; state.ticketEsperaId = null; pintarBtnDividir();
+  try{
+    const carrito = { lineas: dvLineasTicket(d.resto), total: d.restoTotal, listaPrecioAutorizadaPor: null, descuentoTicketAutorizadoPor: null };
+    let error;
+    if(d.ticketId) ({ error } = await sb.from('ventas_en_espera').update({ carrito, nota: d.mesa }).eq('id', d.ticketId));
+    else ({ error } = await sb.from('ventas_en_espera').insert({ empresa_id: state.empresaId, sucursal_id: state.sucursalId, caja_id: state.cajaId, sesion_caja_id: state.sesionCaja.id, usuario_id: state.usuario.id, cliente_id: state.clienteId, lista_precio_id: state.listaPrecioId, nota: d.mesa, carrito }));
+    if(error) console.error('No se pudo guardar el resto de la cuenta:', error);
+    actualizarBadgeTicketsEspera();
+  }catch(e){ console.error(e); }
+}
 $('vp-cm-enviar').addEventListener('click', ()=> vpEnviarComanda(false));
 $('vp-cm-enviar-imp').addEventListener('click', ()=> vpEnviarComanda(true));
 $('vp-cm-cancelar').addEventListener('click', ()=> $('modal-vp-comanda').classList.remove('activo'));
@@ -4991,6 +5120,7 @@ $('ticket-imprimir').addEventListener('click', ()=>{ window.print(); setTimeout(
 
 function reiniciarVenta(){
   state.carrito = [];
+  state.propinaPct = null; state.propinaMonto = 0; if($('propina-monto')) $('propina-monto').value = ''; state.division = null; if(typeof pintarBtnDividir === 'function') pintarBtnDividir();
   state.ticketEsperaId = null; // (si seguía retomado, el ticket ya se cobró/guardó antes; nunca se borra aquí)
   if($('espera-nota')) $('espera-nota').value = '';
   if(typeof restPintarMesaActual === 'function') restPintarMesaActual();
@@ -5097,6 +5227,7 @@ function payloadTicketEspera(){
 $('btn-poner-en-espera').addEventListener('click', async ()=>{
   $('cobro-error').innerHTML = '';
   if(restActivo() && state.carrito.length && !restMesa()){ restAbrirMesas(n=>{ restSetMesa(n); $('btn-poner-en-espera').click(); }); return; }
+  if(state.division){ $('cobro-error').innerHTML = '<div class="msg-error">Estás cobrando una parte de la cuenta. Termina el cobro o deshaz la división antes de ponerla en espera.</div>'; return; }
   if(state.domicilio){ $('cobro-error').innerHTML = '<div class="msg-error">Termina o quita la venta a domicilio antes de ponerla en espera.</div>'; return; }
   if(!state.carrito.length){ alert('No hay artículos en el carrito para poner en espera.'); return; }
   const payload = payloadTicketEspera();
@@ -5230,9 +5361,13 @@ async function cancelarTicketEspera(id){
   let mesaEnviada = null;
   if(tk && restActivo()){
     const mesa = String(tk.nota || '').trim();
-    const yaEnCocina = (tk.carrito?.lineas || []).some(l=>Number(l.enviado) > 0) || state.rest.comandas.some(c=>c.mesa === mesa);
+    const activos = state.rest.comandas.filter(c=>c.mesa === mesa && !restEsAvisoCancel(c));
+    const yaEnCocina = (tk.carrito?.lineas || []).some(l=>Number(l.enviado) > 0) || activos.length > 0;
     if(yaEnCocina){
-      if(!(await restConfirmarConPin(`La mesa ${mesa} ya tiene pedidos enviados a cocina.\n\n¿Cancelar la cuenta de todos modos? Se avisará a cocina y no se puede deshacer.`, 'cancelar una cuenta con pedidos en cocina'))) return;
+      const msg = activos.length
+        ? `La mesa ${mesa} aún tiene pedidos en cocina.\n\n¿Cancelar la cuenta de todos modos? Se avisará a cocina y no se puede deshacer.`
+        : `La mesa ${mesa} ya tiene platillos enviados (ya salieron de cocina).\n\n¿Cancelar la cuenta completa de todos modos? No se puede deshacer.`;
+      if(!(await restConfirmarConPin(msg, 'cancelar una cuenta con pedidos enviados'))) return;
       mesaEnviada = mesa;
     }
   }
@@ -6192,6 +6327,14 @@ $('comprobante-abono-imprimir').addEventListener('click', ()=>window.print());
 // ---------- CERRAR CAJA ----------
 attachMoneyInput($('cierre-efectivo'));
 
+async function propinasSesion(sesionId){
+  try{
+    const { data, error } = await sb.from('ventas').select('propina').eq('sesion_caja_id', sesionId).neq('estado', 'cancelada').gt('propina', 0);
+    if(error) return 0;
+    return redondear2((data||[]).reduce((t,v)=>t + Number(v.propina || 0), 0));
+  }catch(e){ return 0; }
+}
+const htmlPropinasCierre = p=> p > 0 ? `<div class="linea"><span>🙏 Propinas cobradas <span class="nota">(ya vienen incluidas en los pagos de arriba; entrégalas al personal)</span></span><span>${money(p)}</span></div>` : '';
 async function calcularResumenCierre(){
   const sesion = state.sesionCaja;
   // Igual que el RPC cerrar_sesion_caja: las ventas CANCELADAS no cuentan (antes la vista previa las sumaba
@@ -6248,7 +6391,8 @@ async function calcularResumenCierre(){
       .order('fecha_hora', { ascending: true });
     incidentesPrecio = inc || [];
   } catch(err){ /* se ignora, ver comentario arriba */ }
-  return { fondoInicial, ventasEfectivo, entradas, salidas, esperado, ventasCredito, desglose, movimientos: movs||[], reporteSesion, incidentesPrecio };
+  const propinas = await propinasSesion(sesion.id);
+  return { fondoInicial, ventasEfectivo, entradas, salidas, esperado, ventasCredito, desglose, movimientos: movs||[], reporteSesion, incidentesPrecio, propinas };
 }
 
 // Bloque en pantalla "Movimientos de caja" (Ronda 19): cantidad+importe de ventas completadas y
@@ -6305,6 +6449,7 @@ function renderResumenCierre(r){
     <div class="linea"><span>Ventas a crédito <span class="nota">(entregar tickets/pagarés firmados por el cliente)</span></span><span>${money(r.ventasCredito)}</span></div>
     ${htmlGrupoConSubtotal('Entradas de efectivo', clasificarMovimientos(r.movimientos).entradas.filas, clasificarMovimientos(r.movimientos).entradas.subtotal, m=>`<div class="linea"><span>${m.motivo||'(sin concepto)'}</span><span>${money(m.monto)}</span></div>`)}
     ${htmlGrupoConSubtotal('Salidas de efectivo', clasificarMovimientos(r.movimientos).salidas.filas, clasificarMovimientos(r.movimientos).salidas.subtotal, m=>`<div class="linea"><span>${m.motivo||'(sin concepto)'}</span><span>${money(m.monto)}</span></div>`)}
+    ${htmlPropinasCierre(r.propinas)}
     ${htmlMovimientosCajaResumen(r.reporteSesion)}
     ${htmlIncidentesPrecioResumen(r.incidentesPrecio)}
   `;
@@ -6479,6 +6624,7 @@ $('cierre-confirmar').addEventListener('click', async ()=>{
     <div class="linea"><span>Ventas a crédito <span class="nota">(entregar tickets/pagarés firmados por el cliente)</span></span><span>${money(r.ventas_credito)}</span></div>
     ${htmlGrupoConSubtotal('Entradas de efectivo', movsSesion.entradas.filas, movsSesion.entradas.subtotal, m=>`<div class="linea"><span>${m.motivo||'(sin concepto)'}</span><span>${money(m.monto)}</span></div>`)}
     ${htmlGrupoConSubtotal('Salidas de efectivo', movsSesion.salidas.filas, movsSesion.salidas.subtotal, m=>`<div class="linea"><span>${m.motivo||'(sin concepto)'}</span><span>${money(m.monto)}</span></div>`)}
+    ${htmlPropinasCierre(await propinasSesion(state.sesionCaja.id))}
     ${htmlMovimientosCajaResumen(reporteSesion)}
     ${htmlIncidentesPrecioResumen(incidentesPrecio)}
   `;
