@@ -701,6 +701,8 @@
           <div class="campo"><label>Horario domingo (desde)</label><input type="time" id="rp-cfg-dom-desde"></div>
           <div class="campo"><label>Horario domingo (hasta)</label><input type="time" id="rp-cfg-dom-hasta"></div>
         </div>
+        <div class="campo" style="margin-top:12px;"><label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="rp-cfg-ofrece-dom" style="width:auto;" checked> Ofrecer «A domicilio» en el catálogo</label>
+          <p class="nota">Si lo desmarcas, el cliente solo verá «Recoger en tienda» y «Punto de entrega» (este último aparece solo cuando hay una parada programada). Para desmarcarlo debes tener antes horarios de recoger en tienda.</p></div>
         <h3 style="margin:14px 0 4px;border-top:1px solid var(--borde);padding-top:12px;">🕒 Horarios de entrega</h3>
         <p class="nota">Si agregas horarios aquí, el catálogo y el POS muestran botones de hora (solo horas en punto) en lugar de pedir la hora escrita, y el rango de arriba deja de usarse. Cada horario se guarda al instante.</p>
         <div style="display:flex;gap:6px;margin:6px 0 10px;flex-wrap:wrap;">
@@ -2460,7 +2462,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.55.000';
+const APP_VERSION = '1.55.001';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -11089,6 +11091,7 @@ async function rpCargarConfig(){
   $('rp-cfg-dom-desde').value = c.horario_dom_desde || ''; $('rp-cfg-dom-hasta').value = c.horario_dom_hasta || '';
   $('rp-cfg-envio').value = c.envio_base ?? 35; $('rp-cfg-banco').value = c.datos_bancarios || '';
   $('rp-cfg-anticipacion').value = c.anticipacion_horas ?? 0;
+  $('rp-cfg-ofrece-dom').checked = c.ofrece_domicilio !== false;
   rpPintarModalidad();
 }
 // ----- Horarios de entrega (reparto_ventanas / reparto_excepciones) -----
@@ -11185,9 +11188,13 @@ $('rp-exc-agregar').addEventListener('click', async ()=>{
   rpCargarExc();
 });
 $('rp-cfg-guardar').addEventListener('click', async ()=>{
+  if(!$('rp-cfg-ofrece-dom').checked){
+    const { count } = await sb.from('reparto_ventanas').select('id', { count: 'exact', head: true }).eq('empresa_id', state.empresaId).eq('modalidad', 'tienda').eq('activo', true);
+    if(!count){ $('rp-cfg-error').innerHTML = '<div class="msg-error">Para quitar «A domicilio» primero configura al menos un horario de «Horarios para recoger en tienda» (así el cliente siempre tiene una opción para pedir).</div>'; $('rp-cfg-ofrece-dom').checked = true; return; }
+  }
   const fila = { empresa_id: state.empresaId, nombre: $('rp-cfg-nombre').value.trim(), telefono: $('rp-cfg-telefono').value.replace(/\D/g,''), whatsapp_link: $('rp-cfg-walink').value.trim() || null, facebook_url: $('rp-cfg-fburl').value.trim() || null, clave_es_codigo: $('rp-cfg-clavecodigo').checked, direccion: $('rp-cfg-direccion').value.trim(),
     horario_desde: $('rp-cfg-desde').value || null, horario_hasta: $('rp-cfg-hasta').value || null, horario_dom_desde: $('rp-cfg-dom-desde').value || null, horario_dom_hasta: $('rp-cfg-dom-hasta').value || null,
-    anticipacion_horas: Math.max(0, Math.min(168, parseInt($('rp-cfg-anticipacion').value, 10) || 0)),
+    anticipacion_horas: Math.max(0, Math.min(168, parseInt($('rp-cfg-anticipacion').value, 10) || 0)), ofrece_domicilio: $('rp-cfg-ofrece-dom').checked,
     envio_base: Number($('rp-cfg-envio').value) || 0, datos_bancarios: $('rp-cfg-banco').value.trim(), actualizado_en: new Date().toISOString() };
   const { error } = await sb.from('config_reparto').upsert(fila, { onConflict: 'empresa_id' });
   $('rp-cfg-error').innerHTML = error ? `<div class="msg-error">${rpEsc(error.message)}</div>` : '<div class="msg-ok">Guardado.</div>';
