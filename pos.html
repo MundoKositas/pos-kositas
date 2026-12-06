@@ -1006,7 +1006,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.21.001';
+const APP_VERSION = '1.22.000';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -4565,11 +4565,13 @@ async function recogerSurtir(id, marcar, btn){
     const { error } = await sb.rpc('pedido_tienda_surtido', { p_pedido_id: id });
     if(error){ btn.disabled = false; try{ ventana && ventana.close(); }catch(e){} $('recoger-error').innerHTML = `<div class="msg-error">${domEsc(error.message)}</div>`; return; }
   }
-  let dir = state.recogerDir;
-  if(dir === undefined){ try{ const { data } = await sb.from('config_reparto').select('direccion').eq('empresa_id', state.empresaId).maybeSingle(); dir = state.recogerDir = data?.direccion || ''; }catch(e){ dir = ''; } }
+  if(state.recogerCfg === undefined){ try{ const { data } = await sb.from('config_reparto').select('direccion, mensajes').eq('empresa_id', state.empresaId).maybeSingle(); state.recogerCfg = data || {}; }catch(e){ state.recogerCfg = {}; } }
+  const dir = state.recogerCfg.direccion || '';
   const tel = String(p.telefono || '').replace(/\D/g, '').slice(-10);
   const hora = p.hora_desde ? ` Te esperamos de ${domHoraTxt(p.hora_desde)} a ${domHoraTxt(p.hora_hasta || '')}.` : '';
-  const msg = `Hola ${p.nombre} 👋 Tu pedido ${p.codigo} de ${state.empresaNombre || 'la tienda'} ya está listo para recoger ✅${dir ? '\n📍 ' + dir : ''}\nTotal: ${money(p.total)}.${hora}\n¡Gracias por tu compra!`;
+  const plantilla = String(state.recogerCfg.mensajes?.listoRecoger || '').replace(/\\n/g, '\n').trim()
+    || `Hola [Nombre] 👋 Tu pedido [Codigo] de ${state.empresaNombre || 'la tienda'} ya está listo para recoger ✅\n📍 [Direccion]\nTotal: $[Total]\n[Horario]\n¡Gracias por tu compra!`;
+  const msg = plantilla.replace(/\[Nombre\]/g, p.nombre || '').replace(/\[Codigo\]/g, p.codigo || '').replace(/\[Total\]/g, Number(p.total || 0).toFixed(2)).replace(/\[Direccion\]/g, dir).replace(/\[Horario\]/g, hora.trim());
   const url = 'https://wa.me/52' + tel + '?text=' + encodeURIComponent(msg);
   if(tel.length === 10 && ventana) ventana.location.href = url; else { try{ ventana && ventana.close(); }catch(e){} $('recoger-error').innerHTML = '<div class="msg-error">El pedido quedó surtido, pero el teléfono del cliente no es válido para abrir WhatsApp.</div>'; }
   await recogerCargar(); recogerPintar();
@@ -5055,6 +5057,7 @@ $('dom-buscar').addEventListener('click', async ()=>{
   $('dom-buscar').disabled = false;
   if(error){ state.domPedidoBuscado = null; $('dom-resumen-pedido').style.display = 'none'; $('dom-error').innerHTML = `<div class="msg-error">${domEsc(error.message)}</div>`; return; }
   state.domPedidoBuscado = data;
+  if(data.parada_repartidor_id && state.domRepartidores.some(r=>r.id === data.parada_repartidor_id)){ $('dom-repartidor').value = data.parada_repartidor_id; $('dom-repartidor').dataset.elegido = data.parada_repartidor_id; }
   $('dom-nombre').value = data.nombre || ''; $('dom-telefono').value = data.telefono || ''; $('dom-domicilio').value = data.domicilio || '';
   $('dom-colonia').value = data.colonia || ''; $('dom-envio').value = data.costo_envio ?? state.domEnvioBase;
   if(data.fecha_entrega) $('dom-fecha').value = data.fecha_entrega; $('dom-desde').value = data.hora_desde || ''; $('dom-hasta').value = data.hora_hasta || ''; domCargarVentanas();
@@ -5065,7 +5068,7 @@ $('dom-buscar').addEventListener('click', async ()=>{
   const lineas = (data.items||[]).map(i=>`${domEsc(i.cantidad)} × ${domEsc(i.nombre)}`).join('<br>');
   actualizarPagaConSugerido();
   $('dom-resumen-pedido').style.display = 'block';
-  $('dom-resumen-pedido').innerHTML = `<strong>Pedido ${domEsc(data.codigo)}</strong>${data.tiene_comprobante ? ' · 📎 trae comprobante de transferencia' : ''}<br>${lineas}<br>Al aplicar, estos artículos reemplazan el carrito, con el precio vigente en la lista del ticket.`;
+  $('dom-resumen-pedido').innerHTML = `<strong>Pedido ${domEsc(data.codigo)}</strong>${data.modalidad === 'ruta' ? ' · 🚚 RUTA MÓVIL: ' + domEsc(data.parada || '') : ''}${data.tiene_comprobante ? ' · 📎 trae comprobante de transferencia' : ''}<br>${lineas}<br>Al aplicar, estos artículos reemplazan el carrito, con el precio vigente en la lista del ticket.`;
 });
 $('dom-confirmar').addEventListener('click', ()=>{
   const fallo = m => { $('dom-error').innerHTML = `<div class="msg-error">${domEsc(m)}</div>`; };

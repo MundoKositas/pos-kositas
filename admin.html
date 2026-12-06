@@ -519,6 +519,7 @@
       <button type="button" class="tab-btn activo" data-rptab="rp-repartidores">Repartidores</button>
       <button type="button" class="tab-btn" data-rptab="rp-zonas">Zonas de envío</button>
       <button type="button" class="tab-btn" data-rptab="rp-pedidos">Pedidos</button>
+      <button type="button" class="tab-btn" data-rptab="rp-rutas">Rutas móviles</button>
       <button type="button" class="tab-btn" data-rptab="rp-reportes">Reportes</button>
       <button type="button" class="tab-btn" data-rptab="rp-campanas">Clientes y promociones</button>
       <button type="button" class="tab-btn" data-rptab="rp-mensajes">Mensajes WhatsApp</button>
@@ -636,6 +637,36 @@
       </div>
     </div>
 
+    <div id="rp-rutas" style="display:none;">
+      <div class="card">
+        <div class="fila" style="justify-content:space-between;align-items:center;">
+          <h2 style="margin:0;">🚚 Rutas móviles (paradas)</h2>
+          <button type="button" class="btn-primario" id="rt-nueva">+ Nueva parada</button>
+        </div>
+        <p class="nota">Cada parada es un punto de entrega con fecha, lugar y horario. Tus clientes la eligen en el catálogo; el repartidor asignado la ve en su pantalla y avisa «en camino».</p>
+        <div id="rt-form" style="display:none;border:1px solid var(--borde);border-radius:10px;padding:12px;margin:10px 0;">
+          <div class="grid-2">
+            <div class="campo"><label>Fecha *</label><input type="date" id="rt-fecha"></div>
+            <div class="campo"><label>Lugar * (ej. Plaza Los Ángeles)</label><input type="text" id="rt-lugar" maxlength="80"></div>
+          </div>
+          <div class="campo"><label>Dirección / referencia *</label><input type="text" id="rt-direccion" maxlength="160"></div>
+          <div class="grid-2">
+            <div class="campo"><label>Desde *</label><select id="rt-desde"></select></div>
+            <div class="campo"><label>Hasta *</label><select id="rt-hasta"></select></div>
+          </div>
+          <div class="grid-2">
+            <div class="campo"><label>Costo de envío ($)</label><input type="number" id="rt-costo" min="0" step="0.01" value="0"></div>
+            <div class="campo"><label>Máximo de pedidos (opcional)</label><input type="number" id="rt-cupo" min="1" step="1" placeholder="Sin límite"></div>
+          </div>
+          <div class="campo"><label>Repartidor que lleva esta parada</label><select id="rt-repartidor"></select></div>
+          <div class="campo"><label>Nota para el cliente (opcional)</label><input type="text" id="rt-nota" maxlength="120" placeholder="Ej: Estacionamiento lado norte"></div>
+          <div id="rt-error"></div>
+          <div class="fila" style="gap:8px;"><button type="button" class="btn-primario" id="rt-guardar">Guardar parada</button><button type="button" class="btn-gris" id="rt-cancelar">Cancelar</button></div>
+        </div>
+        <div id="rt-lista" style="margin-top:10px;"></div>
+      </div>
+    </div>
+
     <div id="rp-mensajes" style="display:none;">
       <div class="card">
         <h2 style="margin-top:0;">Mensajes de WhatsApp</h2>
@@ -643,6 +674,8 @@
         <div class="campo"><label>🚀 Voy en camino</label><textarea id="rp-msg-voyEnCamino" rows="5"></textarea></div>
         <div class="campo"><label>📦 Entregado (incluye el link de reseña)</label><textarea id="rp-msg-entregado" rows="6"></textarea></div>
         <div class="campo"><label>⚠️ No se pudo entregar</label><textarea id="rp-msg-noEntregado" rows="5"></textarea></div>
+        <div class="campo"><label>✅ Pedido listo para recoger en tienda (lo usa el POS al darle «Surtido y avisar»). Variables: [Nombre], [Codigo], [Total], [Direccion], [Horario]</label><textarea id="rp-msg-listoRecoger" rows="5"></textarea></div>
+        <div class="campo"><label>🚚 Ruta móvil: voy en camino a la parada (se manda a cada cliente de la parada). Variables: [Nombre], [Codigo], [Total], [Lugar], [Direccion], [Horario]</label><textarea id="rp-msg-paradaEnCamino" rows="5"></textarea></div>
         <div id="rp-msg-error"></div>
         <div class="fila" style="gap:8px;"><button type="button" class="btn-primario" id="rp-msg-guardar">Guardar mensajes</button><button type="button" class="btn-gris" id="rp-msg-restaurar">Restaurar los de fábrica</button></div>
       </div>
@@ -2427,7 +2460,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.54.000';
+const APP_VERSION = '1.55.000';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -10535,8 +10568,9 @@ state.rpRepEditId = null; state.rpZonaEditId = null; state.rpRepartidores = []; 
 const rpEsc = s => String(s ?? '').replace(/[&<>"]/g, c=>({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 document.querySelectorAll('#rp-tabs .tab-btn').forEach(btn=>btn.addEventListener('click', ()=>{
   document.querySelectorAll('#rp-tabs .tab-btn').forEach(b=>b.classList.remove('activo')); btn.classList.add('activo');
-  ['rp-repartidores','rp-zonas','rp-pedidos','rp-reportes','rp-campanas','rp-mensajes','rp-config'].forEach(id=>{ $(id).style.display = id === btn.dataset.rptab ? 'block' : 'none'; });
+  ['rp-repartidores','rp-zonas','rp-pedidos','rp-rutas','rp-reportes','rp-campanas','rp-mensajes','rp-config'].forEach(id=>{ $(id).style.display = id === btn.dataset.rptab ? 'block' : 'none'; });
   if(btn.dataset.rptab === 'rp-reportes') rpgCargar();
+  if(btn.dataset.rptab === 'rp-rutas') rtCargar();
   if(btn.dataset.rptab === 'rp-campanas') cpPreparar();
 }));
 document.querySelector('[data-tab="tab-reparto"]').addEventListener('click', ()=>{ rpCargarRepartidores().then(rpCargarPedidos); rpCargarZonas(); rpCargarConfig(); rpCargarMensajes(); });
@@ -11162,6 +11196,83 @@ $('rp-cfg-guardar').addEventListener('click', async ()=>{
 });
 
 
+// ----- Rutas móviles: paradas (reparto_paradas) -----
+state.rtEditId = null; state.rtParadas = [];
+function rtHoraTxt(h){ const [H, M] = String(h||'').split(':'); const n = Number(H); return (n % 12 || 12) + (M && M !== '00' ? ':' + M : '') + (n < 12 ? ' am' : ' pm'); }
+function rtFechaTxt(f){ return new Date(f + 'T12:00:00').toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long' }); }
+function rtLlenarHoras(){
+  let o = ''; for(let h = 6; h <= 22; h++){ for(const m of ['00','30']){ if(h === 22 && m === '30') continue; const v = String(h).padStart(2,'0') + ':' + m; o += `<option value="${v}">${rtHoraTxt(v)}</option>`; } }
+  $('rt-desde').innerHTML = o; $('rt-hasta').innerHTML = o;
+}
+async function rtCargar(){
+  if(!$('rt-desde').options.length) rtLlenarHoras();
+  const hoy = new Date(Date.now() - 6 * 3600 * 1000).toISOString().slice(0, 10);
+  const [{ data: ps, error }, { data: reps }] = await Promise.all([
+    sb.from('reparto_paradas').select('*').eq('empresa_id', state.empresaId).gte('fecha', hoy).order('fecha').order('hora_desde'),
+    sb.from('repartidores').select('id, nombre').eq('empresa_id', state.empresaId).eq('estado', 'activo').order('nombre')
+  ]);
+  if(error){ $('rt-lista').innerHTML = `<div class="msg-error">${rpEsc(error.message)}</div>`; return; }
+  state.rtRepartidores = reps || [];
+  $('rt-repartidor').innerHTML = '<option value="">— Sin asignar —</option>' + state.rtRepartidores.map(r=>`<option value="${r.id}">${rpEsc(r.nombre)}</option>`).join('');
+  state.rtParadas = ps || [];
+  const ids = state.rtParadas.map(p=>p.id); let cuentas = {};
+  if(ids.length){ const { data: pe } = await sb.from('pedidos_reparto').select('parada_id, estado').in('parada_id', ids).neq('estado', 'cancelado'); (pe||[]).forEach(x=>{ cuentas[x.parada_id] = (cuentas[x.parada_id]||0) + 1; }); }
+  const badge = { programada:['#2563eb','Programada'], en_camino:['#f59e0b','En camino'], cerrada:['#16a34a','Cerrada'], cancelada:['#6b7280','Cancelada'] };
+  $('rt-lista').innerHTML = state.rtParadas.length ? state.rtParadas.map(p=>{
+    const b = badge[p.estado] || badge.programada, rep = state.rtRepartidores.find(r=>r.id === p.repartidor_id), n = cuentas[p.id] || 0;
+    const abierta = p.estado === 'programada';
+    return `<div style="border:1px solid var(--borde);border-radius:10px;padding:10px;margin-bottom:8px;">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong>${rpEsc(rtFechaTxt(p.fecha))} · ${rtHoraTxt(p.hora_desde)} a ${rtHoraTxt(p.hora_hasta)}</strong><span style="background:${b[0]};color:#fff;border-radius:6px;padding:1px 8px;font-size:.85rem;">${b[1]}</span></div>
+      <div>📍 <strong>${rpEsc(p.lugar)}</strong> — ${rpEsc(p.direccion)}</div>
+      <div class="nota">🛵 ${rep ? rpEsc(rep.nombre) : '<em>Sin repartidor</em>'} · Envío ${p.costo_envio > 0 ? '$' + Number(p.costo_envio).toFixed(2) : 'gratis'} · Pedidos: <strong>${n}${p.cupo ? ' / ' + p.cupo : ''}</strong></div>
+      <div class="fila" style="gap:6px;margin-top:6px;flex-wrap:wrap;">
+        ${abierta ? `<button type="button" class="btn-gris" data-rt-edit="${p.id}">Editar</button>` : ''}
+        <button type="button" class="btn-gris" data-rt-copia="${p.id}">Repetir en 7 días</button>
+        ${abierta ? `<button type="button" class="btn-gris" data-rt-cancel="${p.id}" style="color:#b91c1c;">Cancelar parada</button>` : ''}
+      </div></div>`;
+  }).join('') : '<p class="nota">No hay paradas próximas. Crea la primera con «+ Nueva parada».</p>';
+  $('rt-lista').querySelectorAll('[data-rt-edit]').forEach(b=>b.addEventListener('click', ()=>rtAbrirForm(b.dataset.rtEdit)));
+  $('rt-lista').querySelectorAll('[data-rt-copia]').forEach(b=>b.addEventListener('click', ()=>rtRepetir(b.dataset.rtCopia)));
+  $('rt-lista').querySelectorAll('[data-rt-cancel]').forEach(b=>b.addEventListener('click', ()=>rtCancelar(b.dataset.rtCancel, cuentas[b.dataset.rtCancel] || 0)));
+}
+function rtAbrirForm(id){
+  const p = id ? state.rtParadas.find(x=>x.id === id) : null; state.rtEditId = id || null;
+  $('rt-fecha').value = p ? p.fecha : ''; $('rt-lugar').value = p ? p.lugar : ''; $('rt-direccion').value = p ? p.direccion : '';
+  $('rt-desde').value = p ? p.hora_desde : '09:00'; $('rt-hasta').value = p ? p.hora_hasta : '10:00';
+  $('rt-costo').value = p ? p.costo_envio : 0; $('rt-cupo').value = p && p.cupo ? p.cupo : ''; $('rt-repartidor').value = p && p.repartidor_id ? p.repartidor_id : ''; $('rt-nota').value = p ? (p.nota || '') : '';
+  $('rt-error').innerHTML = ''; $('rt-form').style.display = 'block'; $('rt-form').scrollIntoView({ behavior:'smooth', block:'nearest' });
+}
+$('rt-nueva').addEventListener('click', ()=>{ if(!$('rt-desde').options.length) rtLlenarHoras(); rtAbrirForm(null); });
+$('rt-cancelar').addEventListener('click', ()=>{ $('rt-form').style.display = 'none'; });
+$('rt-guardar').addEventListener('click', async ()=>{
+  const fallo = m => { $('rt-error').innerHTML = `<div class="msg-error">${rpEsc(m)}</div>`; };
+  const fila = { empresa_id: state.empresaId, fecha: $('rt-fecha').value, lugar: $('rt-lugar').value.trim(), direccion: $('rt-direccion').value.trim(),
+    hora_desde: $('rt-desde').value, hora_hasta: $('rt-hasta').value, costo_envio: Number($('rt-costo').value) || 0,
+    cupo: Number($('rt-cupo').value) > 0 ? Math.floor(Number($('rt-cupo').value)) : null, repartidor_id: $('rt-repartidor').value || null, nota: $('rt-nota').value.trim() || null };
+  if(!fila.fecha) return fallo('Elige la fecha.');
+  if(!fila.lugar) return fallo('Escribe el lugar.');
+  if(!fila.direccion) return fallo('Escribe la dirección o referencia.');
+  if(fila.hora_desde >= fila.hora_hasta) return fallo('La hora final debe ser después de la inicial.');
+  if(fila.costo_envio < 0) return fallo('El costo de envío no es válido.');
+  $('rt-guardar').disabled = true;
+  const q = state.rtEditId ? sb.from('reparto_paradas').update(fila).eq('id', state.rtEditId) : sb.from('reparto_paradas').insert(fila);
+  const { error } = await q; $('rt-guardar').disabled = false;
+  if(error) return fallo(error.message);
+  $('rt-form').style.display = 'none'; rtCargar();
+});
+async function rtRepetir(id){
+  const p = state.rtParadas.find(x=>x.id === id); if(!p) return;
+  const d = new Date(p.fecha + 'T12:00:00'); d.setDate(d.getDate() + 7);
+  const fila = { empresa_id: p.empresa_id, fecha: d.toISOString().slice(0, 10), lugar: p.lugar, direccion: p.direccion, hora_desde: p.hora_desde, hora_hasta: p.hora_hasta, costo_envio: p.costo_envio, cupo: p.cupo, repartidor_id: p.repartidor_id, nota: p.nota };
+  const { error } = await sb.from('reparto_paradas').insert(fila);
+  if(error){ alert(error.message); return; } rtCargar();
+}
+async function rtCancelar(id, n){
+  if(!confirm(n > 0 ? 'Esta parada ya tiene ' + n + ' pedido(s). Al cancelarla deja de verse en el catálogo, pero tendrás que avisar y cancelar esos pedidos. ¿Cancelar la parada?' : '¿Cancelar esta parada?')) return;
+  const { error } = await sb.from('reparto_paradas').update({ estado: 'cancelada' }).eq('id', id);
+  if(error){ alert(error.message); return; } rtCargar();
+}
+
 // ----- Link personal del repartidor (pantalla repartidor2.html) -----
 const RP_BASE_URL = 'https://www.mundokositas.com/';
 async function rpGenerarLink(id){
@@ -11183,6 +11294,8 @@ async function rpGenerarLink(id){
 const RP_MENSAJES_DEFECTO = {
   voyEnCamino: '🏠 Hola [Nombre], soy el repartidor de Mundo Kositas 🛵\nSigo con tu pedido [Codigo]: [Productos]\nTotal a pagar: $[Total]\n\nEstoy en camino, llego aproximadamente en [Minutos] minutos 📍\n¡Favor de estar al pendiente! 😊',
   entregado: '📦 ¡Entregado! Gracias [Nombre] 💛\nFue un gusto atenderte en Mundo Kositas 🏠\n¿Todo llegó bien? Escríbenos 😊\n\n⭐ ¿Cómo estuvo tu experiencia?\nCalifica nuestro servicio aquí 👇\n[Link]',
+  listoRecoger: '✅ Hola [Nombre], tu pedido [Codigo] ya está listo para recoger en Mundo Kositas 🏠\n📍 [Direccion]\nTotal: $[Total]\n[Horario]\n¡Gracias por tu compra! 💛',
+  paradaEnCamino: '🚚 Hola [Nombre], ya voy en camino a [Lugar] ([Direccion]) con tu pedido [Codigo].\nTotal a pagar: $[Total]\nTe espero en el horario acordado: [Horario] 😊',
   noEntregado: 'Hola [Nombre], pasamos a dejar tu pedido [Codigo] de Mundo Kositas 🛵 pero no fue posible entregarlo.\nMotivo: [Motivo]\n\nSi todavía lo quieres, respóndenos por aquí y lo volvemos a programar 😊',
 };
 async function rpCargarMensajes(){
