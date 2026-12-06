@@ -1006,7 +1006,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.20.001';
+const APP_VERSION = '1.21.001';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -4533,12 +4533,46 @@ $('btn-comanda').addEventListener('click', ()=>{ if(state.division){ $('cobro-er
 // ---- Pedidos para recoger en tienda (catálogo → "Recoger en tienda") ----
 state.pedidoTienda = null; state.recogerCache = [];
 async function recogerCargar(){
-  const { data, error } = await sb.from('pedidos_reparto').select('id, codigo, nombre, telefono, fecha_entrega, hora_desde, hora_hasta, items, total, metodo_pago, notas, cliente_id')
-    .eq('empresa_id', state.empresaId).eq('modalidad', 'tienda').eq('estado', 'nuevo').order('fecha_entrega', { ascending: true }).order('hora_desde', { ascending: true });
+  const { data, error } = await sb.from('pedidos_reparto').select('id, codigo, estado, nombre, telefono, fecha_entrega, hora_desde, hora_hasta, items, total, metodo_pago, notas, cliente_id')
+    .eq('empresa_id', state.empresaId).eq('modalidad', 'tienda').in('estado', ['nuevo','surtido']).order('fecha_entrega', { ascending: true }).order('hora_desde', { ascending: true });
   if(error){ console.error(error); return null; }
   state.recogerCache = data || [];
   const n = state.recogerCache.length, b = $('recoger-n'); if(b){ b.textContent = n; b.style.display = n ? 'inline' : 'none'; }
   return state.recogerCache;
+}
+// Hoja para surtir (picking): cada artículo con casilla para palomear.
+function recogerHtmlSurtir(p){
+  const filas = (p.items || []).map(i=>`<div class="it"><span class="ck">☐</span> <b>${+Number(i.cantidad).toFixed(3)} ×</b> ${domEsc(i.nombre)}</div>`).join('');
+  const f = p.fecha_entrega ? new Date(p.fecha_entrega + 'T12:00:00').toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long' }) : '';
+  const h = p.hora_desde ? ` · ${domHoraTxt(p.hora_desde)} a ${domHoraTxt(p.hora_hasta || '')}` : '';
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Surtir pedido</title><style>
+    @page{margin:6mm;} body{font:15px Arial,sans-serif;color:#000;max-width:72mm;margin:0;}
+    h1{font-size:22px;margin:0;text-align:center;} .sub{text-align:center;font-size:12px;margin:2px 0 8px;} .box{border:2px solid #000;padding:6px;margin:6px 0;font-size:14px;}
+    .it{padding:6px 0;border-bottom:1px dashed #000;font-size:17px;} .ck{font-size:20px;} .nt{font-size:13px;margin-top:6px;}
+    </style></head><body><h1>SURTIR PEDIDO</h1><div class="sub">${domEsc(state.empresaNombre || '')}</div>
+    <div class="box"><b>${domEsc(p.codigo)}</b> · ${domEsc(p.nombre)}<br>📞 ${domEsc(p.telefono || '')}<br>Recoge: ${domEsc(f)}${domEsc(h)}</div>
+    ${filas}
+    ${p.notas ? `<div class="nt"><b>Nota:</b> ${domEsc(p.notas)}</div>` : ''}
+    <div class="nt">Total: <b>${money(p.total)}</b> · ${p.metodo_pago === 'transferencia' ? 'Transferencia' : 'Efectivo'}</div></body></html>`;
+}
+// Marca el pedido como surtido (listo para recoger) y abre WhatsApp con el aviso ya escrito para el cliente.
+async function recogerSurtir(id, marcar, btn){
+  const p = state.recogerCache.find(x=>x.id === id); if(!p) return;
+  $('recoger-error').innerHTML = '';
+  const ventana = window.open('', '_blank'); // se abre ya (con el toque) para que el navegador no bloquee el WhatsApp
+  btn.disabled = true;
+  if(marcar){
+    const { error } = await sb.rpc('pedido_tienda_surtido', { p_pedido_id: id });
+    if(error){ btn.disabled = false; try{ ventana && ventana.close(); }catch(e){} $('recoger-error').innerHTML = `<div class="msg-error">${domEsc(error.message)}</div>`; return; }
+  }
+  let dir = state.recogerDir;
+  if(dir === undefined){ try{ const { data } = await sb.from('config_reparto').select('direccion').eq('empresa_id', state.empresaId).maybeSingle(); dir = state.recogerDir = data?.direccion || ''; }catch(e){ dir = ''; } }
+  const tel = String(p.telefono || '').replace(/\D/g, '').slice(-10);
+  const hora = p.hora_desde ? ` Te esperamos de ${domHoraTxt(p.hora_desde)} a ${domHoraTxt(p.hora_hasta || '')}.` : '';
+  const msg = `Hola ${p.nombre} 👋 Tu pedido ${p.codigo} de ${state.empresaNombre || 'la tienda'} ya está listo para recoger ✅${dir ? '\n📍 ' + dir : ''}\nTotal: ${money(p.total)}.${hora}\n¡Gracias por tu compra!`;
+  const url = 'https://wa.me/52' + tel + '?text=' + encodeURIComponent(msg);
+  if(tel.length === 10 && ventana) ventana.location.href = url; else { try{ ventana && ventana.close(); }catch(e){} $('recoger-error').innerHTML = '<div class="msg-error">El pedido quedó surtido, pero el teléfono del cliente no es válido para abrir WhatsApp.</div>'; }
+  await recogerCargar(); recogerPintar();
 }
 function recogerPintar(){
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
@@ -4551,8 +4585,18 @@ function recogerPintar(){
       <div class="nota" style="margin:2px 0;">📅 ${f}${h} · 📞 ${domEsc(p.telefono || '')} · ${p.metodo_pago === 'transferencia' ? '🏦 transferencia' : '💵 efectivo'}</div>
       <div style="margin:4px 0 8px;font-size:.9rem;">${(p.items || []).map(i=>`${domEsc(i.cantidad)} × ${domEsc(i.nombre)}`).join('<br>')}</div>
       ${p.notas ? `<div class="nota">📝 ${domEsc(p.notas)}</div>` : ''}
-      <button type="button" class="btn-primario rc-cobrar" data-id="${p.id}" style="width:100%;min-height:44px;">Cobrar este pedido</button></div>`;
+      <div style="margin:2px 0 8px;">${p.estado === 'surtido' ? '<span style="background:#16a34a;color:#fff;border-radius:6px;padding:2px 8px;font-weight:700;font-size:.85rem;">✅ Surtido · listo para recoger</span>' : '<span style="background:#f59e0b;color:#fff;border-radius:6px;padding:2px 8px;font-weight:700;font-size:.85rem;">🕓 Por surtir</span>'}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="btn-gris rc-imp" data-id="${p.id}" style="flex:1 1 120px;min-height:44px;">🖨 Imprimir para surtir</button>
+        ${p.estado === 'surtido'
+          ? `<button type="button" class="btn-secundario rc-wa" data-id="${p.id}" style="flex:1 1 150px;min-height:44px;">💬 Avisar otra vez</button>`
+          : `<button type="button" class="btn-secundario rc-surtido" data-id="${p.id}" style="flex:2 1 220px;min-height:44px;">✅ Surtido y avisar al cliente</button>`}
+        <button type="button" class="btn-primario rc-cobrar" data-id="${p.id}" style="flex:1 1 150px;min-height:44px;">Cobrar</button>
+      </div></div>`;
   }).join('') : '<p class="nota">No hay pedidos pendientes para recoger.</p>';
+  $('recoger-lista').querySelectorAll('.rc-imp').forEach(b=> b.addEventListener('click', ()=>{ const p = state.recogerCache.find(x=>x.id === b.dataset.id); if(p) vpImprimirHtml(recogerHtmlSurtir(p)); }));
+  $('recoger-lista').querySelectorAll('.rc-surtido').forEach(b=> b.addEventListener('click', ()=> recogerSurtir(b.dataset.id, true, b)));
+  $('recoger-lista').querySelectorAll('.rc-wa').forEach(b=> b.addEventListener('click', ()=> recogerSurtir(b.dataset.id, false, b)));
   $('recoger-lista').querySelectorAll('.rc-cobrar').forEach(b=> b.addEventListener('click', ()=> recogerCargarAlCarrito(b.dataset.id)));
 }
 async function recogerAbrir(){
