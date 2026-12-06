@@ -996,7 +996,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.19.001';
+const APP_VERSION = '1.19.002';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -5078,6 +5078,16 @@ async function domCargarVentanas(){
   const f = $('dom-fecha').value || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
   try{ const { data } = await sb.rpc('rep_ventanas_dia', { p_emp: state.empresaId, p_fecha: f }); state.domVent = data || null; }catch(e){ state.domVent = null; }
   pintarDomVentanas();
+  // Pedido nuevo: si ese día no hay horarios disponibles, se pasa solo a la primera fecha que sí tiene.
+  const v = state.domVent;
+  if(v && v.modo === 'ventanas' && !state.domicilio && !state.domPedidoBuscado && !state.domFechaAjustando && (v.cerrado || !(v.ventanas || []).some(x=>!x.lleno))){
+    state.domFechaAjustando = true;
+    try{
+      const { data: sig } = await sb.rpc('rep_primera_fecha', { p_emp: state.empresaId, p_desde: f });
+      if(sig && sig !== f){ $('dom-fecha').value = sig; if(!state.domHoraManual){ $('dom-desde').value = ''; $('dom-hasta').value = ''; } await domCargarVentanas(); }
+    }catch(e){}
+    state.domFechaAjustando = false;
+  }
 }
 function pintarDomVentanas(){
   const v = state.domVent, caja = $('dom-ventanas-caja'), modo = !!(v && v.modo === 'ventanas');
