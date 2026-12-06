@@ -659,9 +659,10 @@ body.rol-solo-cocina #btn-tickets-espera, body.rol-solo-cocina #btn-mesas-hdr, b
     <div class="campo"><label>Servicio a domicilio (se suma a la venta)</label><input type="number" id="dom-envio" min="0" step="1" value="35"></div>
     <div style="display:flex;gap:8px;">
       <div class="campo" style="flex:1;"><label>Fecha de entrega</label><input type="date" id="dom-fecha"></div>
-      <div class="campo" style="flex:1;"><label>Desde</label><input type="time" id="dom-desde"></div>
-      <div class="campo" style="flex:1;"><label>Hasta</label><input type="time" id="dom-hasta"></div>
+      <div class="campo" style="flex:1;" id="dom-campo-desde"><label>Desde</label><input type="time" id="dom-desde"></div>
+      <div class="campo" style="flex:1;" id="dom-campo-hasta"><label>Hasta</label><input type="time" id="dom-hasta"></div>
     </div>
+    <div class="campo" id="dom-ventanas-caja" style="display:none;"><label>Horario de entrega</label><div id="dom-ventanas" style="display:flex;flex-wrap:wrap;gap:6px;"></div></div>
     <p class="nota" id="dom-horario-hint" style="margin:-4px 0 8px;font-size:.75rem;"></p>
     <div style="display:flex;gap:8px;">
       <div class="campo" style="flex:1;"><label>El cliente paga</label><select id="dom-metodo"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select></div>
@@ -995,7 +996,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.18.001';
+const APP_VERSION = '1.19.001';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -4888,7 +4889,7 @@ async function abrirModalDomicilio(){
   $('dom-fecha').value = d?.fecha || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
   $('dom-desde').value = d?.horaDesde || ''; $('dom-hasta').value = d?.horaHasta || '';
   $('dom-metodo').value = d?.metodoPago || 'efectivo'; $('dom-paga-con').value = d?.pagaCon || ''; $('dom-paga-con').dataset.manual = d?.pagaCon ? '1' : ''; $('dom-notas').value = d?.notas || '';
-  state.domPedidoBuscado = null;
+  state.domPedidoBuscado = null; state.domHoraManual = false;
   actualizarMetodoDom(); actualizarHintHorario();
   $('modal-domicilio').classList.add('activo');
   setTimeout(()=>$(d ? 'dom-nombre' : 'dom-codigo').focus(), 50);
@@ -4899,7 +4900,7 @@ async function abrirModalDomicilio(){
     sb.from('config_reparto').select('envio_base, horario_desde, horario_hasta, horario_dom_desde, horario_dom_hasta').eq('empresa_id', state.empresaId).maybeSingle(),
   ]);
   state.domHorario = cfg || {};
-  actualizarHintHorario();
+  actualizarHintHorario(); domCargarVentanas();
   state.domRepartidores = reps || []; state.domZonas = zonas || []; state.domEnvioBase = Number(cfg?.envio_base ?? 35);
   const elegido = $('dom-repartidor').dataset.elegido || d?.repartidorId || '';
   $('dom-repartidor').innerHTML = '<option value="">— Elige repartidor —</option>' + state.domRepartidores.map(r=>`<option value="${r.id}">${domEsc(r.nombre)}</option>`).join('');
@@ -4926,7 +4927,7 @@ $('dom-buscar').addEventListener('click', async ()=>{
   state.domPedidoBuscado = data;
   $('dom-nombre').value = data.nombre || ''; $('dom-telefono').value = data.telefono || ''; $('dom-domicilio').value = data.domicilio || '';
   $('dom-colonia').value = data.colonia || ''; $('dom-envio').value = data.costo_envio ?? state.domEnvioBase;
-  if(data.fecha_entrega) $('dom-fecha').value = data.fecha_entrega; $('dom-desde').value = data.hora_desde || ''; $('dom-hasta').value = data.hora_hasta || '';
+  if(data.fecha_entrega) $('dom-fecha').value = data.fecha_entrega; $('dom-desde').value = data.hora_desde || ''; $('dom-hasta').value = data.hora_hasta || ''; domCargarVentanas();
   $('dom-metodo').value = data.metodo_pago === 'transferencia' ? 'transferencia' : 'efectivo'; $('dom-paga-con').value = data.paga_con || ''; $('dom-paga-con').dataset.manual = data.paga_con ? '1' : ''; $('dom-notas').value = data.notas || ''; actualizarMetodoDom(); actualizarHintHorario();
   deseleccionarClienteDom(); $('dom-nombre').value = data.nombre || ''; $('dom-telefono').value = data.telefono || ''; $('dom-domicilio').value = data.domicilio || ''; $('dom-colonia').value = data.colonia || '';
   if(data.cliente_id) await seleccionarClienteDom({ id: data.cliente_id, nombre: data.cliente_nombre, telefono: data.telefono }, { domicilioPedido: { domicilio: data.domicilio, colonia: data.colonia } });
@@ -5070,6 +5071,31 @@ function actualizarHintHorario(){
   hint.textContent = (fuera ? '⚠️ Fuera del horario de reparto' : 'Horario de reparto') + ` (${r.dom ? 'domingo' : 'entre semana'}): ${r.desde} a ${r.hasta}` + (fuera ? ' — se puede aceptar de todos modos.' : '.');
 }
 ['dom-fecha','dom-desde','dom-hasta'].forEach(id=>$(id).addEventListener('change', actualizarHintHorario));
+// Horarios por botón (Admin → Reparto → Horarios de entrega). Sin horarios configurados, todo sigue como antes (hora libre).
+state.domVent = null; state.domHoraManual = false;
+const domHoraTxt = h=>{ const n = parseInt(String(h).slice(0,2),10); return (n % 12 || 12) + (n < 12 ? ' am' : ' pm'); };
+async function domCargarVentanas(){
+  const f = $('dom-fecha').value || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+  try{ const { data } = await sb.rpc('rep_ventanas_dia', { p_emp: state.empresaId, p_fecha: f }); state.domVent = data || null; }catch(e){ state.domVent = null; }
+  pintarDomVentanas();
+}
+function pintarDomVentanas(){
+  const v = state.domVent, caja = $('dom-ventanas-caja'), modo = !!(v && v.modo === 'ventanas');
+  const lista = (modo && !v.cerrado) ? (v.ventanas || []) : [];
+  const d = $('dom-desde').value, h = $('dom-hasta').value;
+  const manual = !modo || state.domHoraManual || (d && !lista.some(x=>x.desde === d && x.hasta === h));
+  $('dom-campo-desde').style.display = $('dom-campo-hasta').style.display = (manual ? '' : 'none');
+  caja.style.display = modo ? '' : 'none';
+  if(!modo) return;
+  $('dom-ventanas').innerHTML = (v.cerrado ? '<span class="nota" style="color:#c2570c;">⚠️ Ese día no hay reparto configurado (se puede capturar otro horario).</span>' : '')
+    + lista.map(x=>`<button type="button" class="${(x.desde === d && x.hasta === h) ? 'btn-primario' : 'btn-gris'}" data-d="${x.desde}" data-h="${x.hasta}" style="padding:8px 12px;${x.lleno ? 'opacity:.6;' : ''}">${domHoraTxt(x.desde)} – ${domHoraTxt(x.hasta)}${x.lleno ? ' · Lleno' : ''}</button>`).join('')
+    + `<button type="button" class="${manual ? 'btn-primario' : 'btn-gris'}" id="dom-otro-horario" style="padding:8px 12px;">Otro horario…</button>`;
+  $('dom-ventanas').querySelectorAll('button[data-d]').forEach(b=> b.addEventListener('click', ()=>{
+    state.domHoraManual = false; $('dom-desde').value = b.dataset.d; $('dom-hasta').value = b.dataset.h; pintarDomVentanas(); actualizarHintHorario();
+  }));
+  $('dom-otro-horario').addEventListener('click', ()=>{ state.domHoraManual = true; pintarDomVentanas(); });
+}
+$('dom-fecha').addEventListener('change', ()=>{ if(!state.domHoraManual){ $('dom-desde').value = ''; $('dom-hasta').value = ''; } domCargarVentanas(); });
 // con transferencia no aplica «paga con»
 function actualizarMetodoDom(){
   const t = $('dom-metodo').value === 'transferencia';

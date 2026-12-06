@@ -668,7 +668,30 @@
           <div class="campo"><label>Horario domingo (desde)</label><input type="time" id="rp-cfg-dom-desde"></div>
           <div class="campo"><label>Horario domingo (hasta)</label><input type="time" id="rp-cfg-dom-hasta"></div>
         </div>
-        <div class="campo"><label>Envío base (para colonias fuera de las zonas)</label><input type="number" id="rp-cfg-envio" min="0" step="1"></div>
+        <h3 style="margin:14px 0 4px;border-top:1px solid var(--borde);padding-top:12px;">🕒 Horarios de entrega</h3>
+        <p class="nota">Si agregas horarios aquí, el catálogo y el POS muestran botones de hora (solo horas en punto) en lugar de pedir la hora escrita, y el rango de arriba deja de usarse. Cada horario se guarda al instante.</p>
+        <div id="rp-vent-lista"></div>
+        <button type="button" class="btn-secundario" id="rp-vent-agregar">＋ Agregar horario</button>
+        <div id="rp-vent-error"></div>
+        <div class="campo" style="margin-top:10px;max-width:440px;"><label>Anticipación mínima para pedir (horas)</label><input type="number" id="rp-cfg-anticipacion" min="0" max="168" step="1" placeholder="0 = sin límite"></div>
+        <p class="nota">Ejemplo: con 2 horas, el horario de 10 a 11 am deja de aparecer a las 8:00 am. Se guarda con el botón «Guardar» de abajo.</p>
+        <h4 style="margin:12px 0 4px;">Excepciones por fecha</h4>
+        <p class="nota">«Sin reparto» cierra ese día completo. «Horario extra» agrega un horario solo para esa fecha.</p>
+        <div id="rp-exc-lista"></div>
+        <div class="grid-2" style="align-items:end;">
+          <div class="campo"><label>Fecha</label><input type="date" id="rp-exc-fecha"></div>
+          <div class="campo"><label>Tipo</label><select id="rp-exc-tipo"><option value="cerrado">Sin reparto ese día</option><option value="extra">Horario extra</option></select></div>
+        </div>
+        <div class="grid-2" id="rp-exc-extra" style="display:none;align-items:end;">
+          <div class="campo"><label>Desde</label><select id="rp-exc-desde"></select></div>
+          <div class="campo"><label>Hasta</label><select id="rp-exc-hasta"></select></div>
+          <div class="campo"><label>Máximo de pedidos (opcional)</label><input type="number" id="rp-exc-cupo" min="1" step="1" placeholder="Sin límite"></div>
+        </div>
+        <div class="campo"><label>Nota (opcional)</label><input type="text" id="rp-exc-nota" placeholder="Ej: Día festivo"></div>
+        <button type="button" class="btn-secundario" id="rp-exc-agregar">＋ Agregar excepción</button>
+        <div id="rp-exc-error"></div>
+
+        <div class="campo" style="margin-top:14px;"><label>Envío base (para colonias fuera de las zonas)</label><input type="number" id="rp-cfg-envio" min="0" step="1"></div>
         <div class="campo"><label>Datos para transferencia (se muestran al cliente que paga por transferencia)</label><textarea id="rp-cfg-banco" rows="3"></textarea></div>
         <div id="rp-cfg-error"></div>
         <button type="button" class="btn-primario" id="rp-cfg-guardar">Guardar</button>
@@ -2398,7 +2421,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.51.000';
+const APP_VERSION = '1.52.000';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -11025,10 +11048,90 @@ async function rpCargarConfig(){
   $('rp-cfg-desde').value = c.horario_desde || ''; $('rp-cfg-hasta').value = c.horario_hasta || '';
   $('rp-cfg-dom-desde').value = c.horario_dom_desde || ''; $('rp-cfg-dom-hasta').value = c.horario_dom_hasta || '';
   $('rp-cfg-envio').value = c.envio_base ?? 35; $('rp-cfg-banco').value = c.datos_bancarios || '';
+  $('rp-cfg-anticipacion').value = c.anticipacion_horas ?? 0;
+  rpCargarVentanas(); rpCargarExc();
 }
+// ----- Horarios de entrega (reparto_ventanas / reparto_excepciones) -----
+const RP_DIAS = [[1,'Lun'],[2,'Mar'],[3,'Mié'],[4,'Jue'],[5,'Vie'],[6,'Sáb'],[0,'Dom']];
+const rpHoraTxt = h=>{ const n = parseInt(String(h).slice(0,2),10); return (n % 12 || 12) + (n < 12 ? ' am' : ' pm'); };
+const rpHoras = sel=> Array.from({length:19}, (_,i)=>{ const h = String(i+5).padStart(2,'0') + ':00'; return `<option value="${h}" ${h===sel?'selected':''}>${rpHoraTxt(h)}</option>`; }).join('');
+async function rpCargarVentanas(){
+  const { data } = await sb.from('reparto_ventanas').select('*').eq('empresa_id', state.empresaId).order('hora_desde');
+  state.rpVentanas = data || []; rpPintarVentanas();
+}
+function rpPintarVentanas(){
+  $('rp-vent-lista').innerHTML = state.rpVentanas.length ? state.rpVentanas.map(v=>`
+    <div class="rp-vent" data-id="${v.id}" style="border:1px solid var(--borde);border-radius:10px;padding:8px;margin-bottom:8px;${v.activo ? '' : 'opacity:.55;'}">
+      <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;">${RP_DIAS.map(([d,t])=>`<button type="button" class="${(v.dias||[]).includes(d) ? 'btn-primario' : 'btn-gris'} rp-v-dia" data-d="${d}" style="padding:6px 9px;min-width:46px;">${t}</button>`).join('')}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <select class="rp-v-desde">${rpHoras(String(v.hora_desde).slice(0,5))}</select><span>a</span><select class="rp-v-hasta">${rpHoras(String(v.hora_hasta).slice(0,5))}</select>
+        <input type="number" class="rp-v-cupo" min="1" step="1" value="${v.cupo ?? ''}" placeholder="Máx. pedidos (vacío = sin límite)" style="width:230px;">
+        <label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" class="rp-v-activo" style="width:auto;" ${v.activo ? 'checked' : ''}> Activo</label>
+        <button type="button" class="btn-peligro rp-v-del">🗑</button>
+      </div>
+    </div>`).join('') : '<p class="nota">Aún no hay horarios: el catálogo usa el rango libre de arriba.</p>';
+  $('rp-vent-lista').querySelectorAll('.rp-vent').forEach(fila=>{
+    const id = fila.dataset.id, v = state.rpVentanas.find(x=>x.id === id);
+    const guardar = async cambios=>{
+      $('rp-vent-error').innerHTML = '';
+      const { error } = await sb.from('reparto_ventanas').update(cambios).eq('id', id);
+      if(error){ $('rp-vent-error').innerHTML = `<div class="msg-error">${rpEsc(error.message)}</div>`; }
+      await rpCargarVentanas();
+    };
+    fila.querySelectorAll('.rp-v-dia').forEach(b=> b.addEventListener('click', ()=>{
+      const d = Number(b.dataset.d); let dias = new Set(v.dias || []); dias.has(d) ? dias.delete(d) : dias.add(d);
+      if(!dias.size){ $('rp-vent-error').innerHTML = '<div class="msg-error">Deja al menos un día.</div>'; return; }
+      guardar({ dias: [...dias].sort() });
+    }));
+    const horas = ()=>({ hora_desde: fila.querySelector('.rp-v-desde').value, hora_hasta: fila.querySelector('.rp-v-hasta').value });
+    const cambiaHora = ()=>{ const h = horas(); if(h.hora_desde >= h.hora_hasta){ $('rp-vent-error').innerHTML = '<div class="msg-error">La hora final debe ser después de la inicial.</div>'; rpPintarVentanas(); return; } guardar(h); };
+    fila.querySelector('.rp-v-desde').addEventListener('change', cambiaHora); fila.querySelector('.rp-v-hasta').addEventListener('change', cambiaHora);
+    fila.querySelector('.rp-v-cupo').addEventListener('change', e=> guardar({ cupo: e.target.value ? Math.max(1, parseInt(e.target.value,10) || 1) : null }));
+    fila.querySelector('.rp-v-activo').addEventListener('change', e=> guardar({ activo: e.target.checked }));
+    fila.querySelector('.rp-v-del').addEventListener('click', async ()=>{
+      if(!confirm('¿Eliminar este horario?')) return;
+      const { error } = await sb.from('reparto_ventanas').delete().eq('id', id);
+      if(error) $('rp-vent-error').innerHTML = `<div class="msg-error">${rpEsc(error.message)}</div>`;
+      rpCargarVentanas();
+    });
+  });
+}
+$('rp-vent-agregar').addEventListener('click', async ()=>{
+  $('rp-vent-error').innerHTML = '';
+  const { error } = await sb.from('reparto_ventanas').insert({ empresa_id: state.empresaId, dias: [1,2,3,4,5,6], hora_desde: '09:00', hora_hasta: '10:00' });
+  if(error) $('rp-vent-error').innerHTML = `<div class="msg-error">${rpEsc(error.message)}</div>`;
+  rpCargarVentanas();
+});
+async function rpCargarExc(){
+  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+  const { data } = await sb.from('reparto_excepciones').select('*').eq('empresa_id', state.empresaId).gte('fecha', hoy).order('fecha');
+  $('rp-exc-desde').innerHTML = rpHoras('09:00'); $('rp-exc-hasta').innerHTML = rpHoras('10:00');
+  $('rp-exc-lista').innerHTML = (data||[]).length ? (data||[]).map(e=>`<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;border:1px solid var(--borde);border-radius:8px;padding:6px 10px;margin-bottom:6px;">
+      <span><strong>${new Date(e.fecha + 'T12:00:00').toLocaleDateString('es-MX', { weekday:'short', day:'numeric', month:'short' })}</strong> · ${e.tipo === 'cerrado' ? '🚫 Sin reparto' : `➕ ${rpHoraTxt(e.hora_desde)} a ${rpHoraTxt(e.hora_hasta)}${e.cupo ? ' · máx. ' + e.cupo : ''}`}${e.nota ? ' · ' + rpEsc(e.nota) : ''}</span>
+      <button type="button" class="btn-peligro rp-e-del" data-id="${e.id}">🗑</button></div>`).join('') : '<p class="nota">Sin excepciones próximas.</p>';
+  $('rp-exc-lista').querySelectorAll('.rp-e-del').forEach(b=> b.addEventListener('click', async ()=>{ await sb.from('reparto_excepciones').delete().eq('id', b.dataset.id); rpCargarExc(); }));
+}
+$('rp-exc-tipo').addEventListener('change', ()=>{ $('rp-exc-extra').style.display = $('rp-exc-tipo').value === 'extra' ? '' : 'none'; });
+$('rp-exc-agregar').addEventListener('click', async ()=>{
+  const fallo = m=>{ $('rp-exc-error').innerHTML = `<div class="msg-error">${m}</div>`; };
+  $('rp-exc-error').innerHTML = '';
+  const fecha = $('rp-exc-fecha').value, tipo = $('rp-exc-tipo').value;
+  if(!fecha) return fallo('Elige la fecha.');
+  const fila = { empresa_id: state.empresaId, fecha, tipo, nota: $('rp-exc-nota').value.trim() || null };
+  if(tipo === 'extra'){
+    fila.hora_desde = $('rp-exc-desde').value; fila.hora_hasta = $('rp-exc-hasta').value;
+    if(fila.hora_desde >= fila.hora_hasta) return fallo('La hora final debe ser después de la inicial.');
+    fila.cupo = $('rp-exc-cupo').value ? Math.max(1, parseInt($('rp-exc-cupo').value,10) || 1) : null;
+  }
+  const { error } = await sb.from('reparto_excepciones').insert(fila);
+  if(error) return fallo(rpEsc(error.message));
+  $('rp-exc-fecha').value = ''; $('rp-exc-nota').value = ''; $('rp-exc-cupo').value = '';
+  rpCargarExc();
+});
 $('rp-cfg-guardar').addEventListener('click', async ()=>{
   const fila = { empresa_id: state.empresaId, nombre: $('rp-cfg-nombre').value.trim(), telefono: $('rp-cfg-telefono').value.replace(/\D/g,''), whatsapp_link: $('rp-cfg-walink').value.trim() || null, facebook_url: $('rp-cfg-fburl').value.trim() || null, clave_es_codigo: $('rp-cfg-clavecodigo').checked, direccion: $('rp-cfg-direccion').value.trim(),
     horario_desde: $('rp-cfg-desde').value || null, horario_hasta: $('rp-cfg-hasta').value || null, horario_dom_desde: $('rp-cfg-dom-desde').value || null, horario_dom_hasta: $('rp-cfg-dom-hasta').value || null,
+    anticipacion_horas: Math.max(0, Math.min(168, parseInt($('rp-cfg-anticipacion').value, 10) || 0)),
     envio_base: Number($('rp-cfg-envio').value) || 0, datos_bancarios: $('rp-cfg-banco').value.trim(), actualizado_en: new Date().toISOString() };
   const { error } = await sb.from('config_reparto').upsert(fila, { onConflict: 'empresa_id' });
   $('rp-cfg-error').innerHTML = error ? `<div class="msg-error">${rpEsc(error.message)}</div>` : '<div class="msg-ok">Guardado.</div>';
