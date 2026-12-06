@@ -670,6 +670,11 @@
         </div>
         <h3 style="margin:14px 0 4px;border-top:1px solid var(--borde);padding-top:12px;">🕒 Horarios de entrega</h3>
         <p class="nota">Si agregas horarios aquí, el catálogo y el POS muestran botones de hora (solo horas en punto) en lugar de pedir la hora escrita, y el rango de arriba deja de usarse. Cada horario se guarda al instante.</p>
+        <div style="display:flex;gap:6px;margin:6px 0 10px;flex-wrap:wrap;">
+          <button type="button" class="btn-primario" id="rp-mod-dom">🛵 Horarios a domicilio</button>
+          <button type="button" class="btn-gris" id="rp-mod-tienda">🏪 Horarios para recoger en tienda</button>
+        </div>
+        <p class="nota" id="rp-mod-nota"></p>
         <div id="rp-vent-lista"></div>
         <button type="button" class="btn-secundario" id="rp-vent-agregar">＋ Agregar horario</button>
         <div id="rp-vent-error"></div>
@@ -2421,7 +2426,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.52.000';
+const APP_VERSION = '1.53.000';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -11049,14 +11054,14 @@ async function rpCargarConfig(){
   $('rp-cfg-dom-desde').value = c.horario_dom_desde || ''; $('rp-cfg-dom-hasta').value = c.horario_dom_hasta || '';
   $('rp-cfg-envio').value = c.envio_base ?? 35; $('rp-cfg-banco').value = c.datos_bancarios || '';
   $('rp-cfg-anticipacion').value = c.anticipacion_horas ?? 0;
-  rpCargarVentanas(); rpCargarExc();
+  rpPintarModalidad();
 }
 // ----- Horarios de entrega (reparto_ventanas / reparto_excepciones) -----
 const RP_DIAS = [[1,'Lun'],[2,'Mar'],[3,'Mié'],[4,'Jue'],[5,'Vie'],[6,'Sáb'],[0,'Dom']];
 const rpHoraTxt = h=>{ const n = parseInt(String(h).slice(0,2),10); return (n % 12 || 12) + (n < 12 ? ' am' : ' pm'); };
 const rpHoras = sel=> Array.from({length:19}, (_,i)=>{ const h = String(i+5).padStart(2,'0') + ':00'; return `<option value="${h}" ${h===sel?'selected':''}>${rpHoraTxt(h)}</option>`; }).join('');
 async function rpCargarVentanas(){
-  const { data } = await sb.from('reparto_ventanas').select('*').eq('empresa_id', state.empresaId).order('hora_desde');
+  const { data } = await sb.from('reparto_ventanas').select('*').eq('empresa_id', state.empresaId).eq('modalidad', state.rpModalidad || 'domicilio').order('hora_desde');
   state.rpVentanas = data || []; rpPintarVentanas();
 }
 function rpPintarVentanas(){
@@ -11096,15 +11101,25 @@ function rpPintarVentanas(){
     });
   });
 }
+function rpPintarModalidad(){
+  const t = state.rpModalidad === 'tienda';
+  $('rp-mod-dom').className = t ? 'btn-gris' : 'btn-primario'; $('rp-mod-tienda').className = t ? 'btn-primario' : 'btn-gris';
+  $('rp-mod-nota').textContent = t
+    ? 'Horarios en que el cliente puede pasar a recoger su pedido a la tienda. Si agregas al menos uno, el catálogo ofrece la opción «Recoger en tienda» (sin costo de envío). Si no hay ninguno, esa opción no aparece.'
+    : 'Horarios en que se entrega a domicilio.';
+  rpCargarVentanas(); rpCargarExc();
+}
+$('rp-mod-dom').addEventListener('click', ()=>{ state.rpModalidad = 'domicilio'; rpPintarModalidad(); });
+$('rp-mod-tienda').addEventListener('click', ()=>{ state.rpModalidad = 'tienda'; rpPintarModalidad(); });
 $('rp-vent-agregar').addEventListener('click', async ()=>{
   $('rp-vent-error').innerHTML = '';
-  const { error } = await sb.from('reparto_ventanas').insert({ empresa_id: state.empresaId, dias: [1,2,3,4,5,6], hora_desde: '09:00', hora_hasta: '10:00' });
+  const { error } = await sb.from('reparto_ventanas').insert({ empresa_id: state.empresaId, modalidad: state.rpModalidad || 'domicilio', dias: [1,2,3,4,5,6], hora_desde: '09:00', hora_hasta: '10:00' });
   if(error) $('rp-vent-error').innerHTML = `<div class="msg-error">${rpEsc(error.message)}</div>`;
   rpCargarVentanas();
 });
 async function rpCargarExc(){
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
-  const { data } = await sb.from('reparto_excepciones').select('*').eq('empresa_id', state.empresaId).gte('fecha', hoy).order('fecha');
+  const { data } = await sb.from('reparto_excepciones').select('*').eq('empresa_id', state.empresaId).eq('modalidad', state.rpModalidad || 'domicilio').gte('fecha', hoy).order('fecha');
   $('rp-exc-desde').innerHTML = rpHoras('09:00'); $('rp-exc-hasta').innerHTML = rpHoras('10:00');
   $('rp-exc-lista').innerHTML = (data||[]).length ? (data||[]).map(e=>`<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;border:1px solid var(--borde);border-radius:8px;padding:6px 10px;margin-bottom:6px;">
       <span><strong>${new Date(e.fecha + 'T12:00:00').toLocaleDateString('es-MX', { weekday:'short', day:'numeric', month:'short' })}</strong> · ${e.tipo === 'cerrado' ? '🚫 Sin reparto' : `➕ ${rpHoraTxt(e.hora_desde)} a ${rpHoraTxt(e.hora_hasta)}${e.cupo ? ' · máx. ' + e.cupo : ''}`}${e.nota ? ' · ' + rpEsc(e.nota) : ''}</span>
@@ -11117,7 +11132,7 @@ $('rp-exc-agregar').addEventListener('click', async ()=>{
   $('rp-exc-error').innerHTML = '';
   const fecha = $('rp-exc-fecha').value, tipo = $('rp-exc-tipo').value;
   if(!fecha) return fallo('Elige la fecha.');
-  const fila = { empresa_id: state.empresaId, fecha, tipo, nota: $('rp-exc-nota').value.trim() || null };
+  const fila = { empresa_id: state.empresaId, modalidad: state.rpModalidad || 'domicilio', fecha, tipo, nota: $('rp-exc-nota').value.trim() || null };
   if(tipo === 'extra'){
     fila.hora_desde = $('rp-exc-desde').value; fila.hora_hasta = $('rp-exc-hasta').value;
     if(fila.hora_desde >= fila.hora_hasta) return fallo('La hora final debe ser después de la inicial.');

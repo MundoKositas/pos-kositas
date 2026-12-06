@@ -332,9 +332,11 @@ body.rol-solo-cocina #btn-tickets-espera, body.rol-solo-cocina #btn-mesas-hdr, b
           </table>
         </div>
         <p id="carrito-vacio" style="color:var(--gris);">Aún no hay productos en el carrito.</p>
+        <div id="tienda-banner" style="display:none;background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:10px;margin:8px 0;font-size:.88rem;"></div>
         <div id="domicilio-banner" style="display:none;background:#eef6ff;border:1px solid #b9d6f5;border-radius:8px;padding:10px;margin:8px 0;font-size:.88rem;"></div>
         <div id="carrito-acciones" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;flex:0 0 auto;">
           <button class="btn-secundario" id="btn-domicilio" style="flex:1 1 220px;">🛵 Venta a domicilio</button>
+          <button class="btn-secundario" id="btn-recoger" style="flex:1 1 200px;">🏪 Pedidos para recoger <span id="recoger-n" style="display:none;background:#dc2626;color:#fff;border-radius:10px;padding:0 7px;font-size:.75rem;margin-left:4px;"></span></button>
           <button class="btn-secundario" id="btn-por-resolver" style="flex:1 1 180px;">📋 Pedidos por resolver <span id="por-resolver-n" style="display:none;background:#dc2626;color:#fff;border-radius:10px;padding:0 7px;font-size:.78rem;margin-left:4px;"></span></button>
           <input type="text" id="espera-nota" placeholder="Nota del ticket en espera (opcional)" style="flex:2 1 220px;">
           <button class="btn-secundario" id="btn-mesa-actual" style="display:none;flex:2 1 220px;">🪑 Elegir mesa</button>
@@ -547,6 +549,14 @@ body.rol-solo-cocina #btn-tickets-espera, body.rol-solo-cocina #btn-mesas-hdr, b
     <div id="vp-cm-lista" style="margin:6px 0 10px;"></div>
     <div id="vp-cm-error"></div>
     <div class="acciones"><button class="btn-gris" id="vp-cm-cancelar">Cancelar</button><button class="btn-secundario" id="vp-cm-enviar-imp">🖨 Enviar e imprimir</button><button class="btn-primario" id="vp-cm-enviar">Enviar a cocina</button></div>
+  </div>
+</div>
+<div class="modal-fondo" id="modal-recoger">
+  <div class="modal" style="max-width:640px;max-height:92vh;overflow:auto;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h2 style="margin:0;">🏪 Pedidos para recoger en tienda</h2><button class="btn-gris" id="recoger-salir">Salir</button></div>
+    <p class="nota">Pedidos hechos en el catálogo para pasar a recogerlos. Elige el que llegó el cliente: se carga al carrito y se cobra como una venta normal; al cobrar queda marcado como entregado.</p>
+    <div id="recoger-lista"></div>
+    <div id="recoger-error"></div>
   </div>
 </div>
 <div class="modal-fondo" id="modal-dividir">
@@ -996,7 +1006,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.19.002';
+const APP_VERSION = '1.20.001';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -2113,6 +2123,7 @@ async function entrarAlPOS(){
   actualizarBloqueosPermisos();
   reiniciarVenta();
   restaurarVentaPendienteSiExiste();
+  try{ recogerCargar(); }catch(e){}
   mostrarPantalla('pantalla-pos');
   $('buscar-input').focus();
   restAplicarModo();
@@ -3802,6 +3813,12 @@ function elegirSeries(nombre, cant, disp){
 }
 
 async function finalizarVentaRegistrada(ventaId, payloadVenta, desglose){
+  if(state.pedidoTienda){
+    const idPed = state.pedidoTienda.id; state.pedidoTienda = null;
+    const { error: eP } = await sb.rpc('pedido_tienda_entregado', { p_pedido_id: idPed, p_venta_id: ventaId });
+    if(eP) alert('La venta se registró, pero el pedido para recoger no se pudo marcar como entregado: ' + eP.message + '. Avisa a Administración.');
+    try{ recogerCargar(); }catch(e){}
+  }
   if(state.seriesPend && state.seriesPend.length){
     const { error: eS } = await sb.rpc('series_vender', { p_venta_id: ventaId, p_series: state.seriesPend });
     if(eS) alert('La venta se registró, pero no se pudieron marcar los números de serie como vendidos: ' + eS.message + '. Corrígelo en Admin → Inventario → Series.');
@@ -4513,6 +4530,75 @@ async function restRetenerAuto(mesa){
   }
 }
 $('btn-comanda').addEventListener('click', ()=>{ if(state.division){ $('cobro-error').innerHTML = '<div class="msg-error">Estás cobrando una parte de la cuenta. Termina el cobro (o deshaz la división) antes de enviar a cocina.</div>'; return; } vpAbrirComanda(); });
+// ---- Pedidos para recoger en tienda (catálogo → "Recoger en tienda") ----
+state.pedidoTienda = null; state.recogerCache = [];
+async function recogerCargar(){
+  const { data, error } = await sb.from('pedidos_reparto').select('id, codigo, nombre, telefono, fecha_entrega, hora_desde, hora_hasta, items, total, metodo_pago, notas, cliente_id')
+    .eq('empresa_id', state.empresaId).eq('modalidad', 'tienda').eq('estado', 'nuevo').order('fecha_entrega', { ascending: true }).order('hora_desde', { ascending: true });
+  if(error){ console.error(error); return null; }
+  state.recogerCache = data || [];
+  const n = state.recogerCache.length, b = $('recoger-n'); if(b){ b.textContent = n; b.style.display = n ? 'inline' : 'none'; }
+  return state.recogerCache;
+}
+function recogerPintar(){
+  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+  const L = state.recogerCache;
+  $('recoger-lista').innerHTML = L.length ? L.map(p=>{
+    const f = p.fecha_entrega ? (p.fecha_entrega === hoy ? 'Hoy' : new Date(p.fecha_entrega + 'T12:00:00').toLocaleDateString('es-MX', { weekday:'short', day:'numeric', month:'short' })) : '—';
+    const h = p.hora_desde ? ` · ${domHoraTxt(p.hora_desde)} – ${domHoraTxt(p.hora_hasta || '')}` : '';
+    return `<div style="border:1px solid #ddd;border-radius:10px;padding:10px;margin:8px 0;">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong>${domEsc(p.codigo)} · ${domEsc(p.nombre)}</strong><span>${money(p.total)}</span></div>
+      <div class="nota" style="margin:2px 0;">📅 ${f}${h} · 📞 ${domEsc(p.telefono || '')} · ${p.metodo_pago === 'transferencia' ? '🏦 transferencia' : '💵 efectivo'}</div>
+      <div style="margin:4px 0 8px;font-size:.9rem;">${(p.items || []).map(i=>`${domEsc(i.cantidad)} × ${domEsc(i.nombre)}`).join('<br>')}</div>
+      ${p.notas ? `<div class="nota">📝 ${domEsc(p.notas)}</div>` : ''}
+      <button type="button" class="btn-primario rc-cobrar" data-id="${p.id}" style="width:100%;min-height:44px;">Cobrar este pedido</button></div>`;
+  }).join('') : '<p class="nota">No hay pedidos pendientes para recoger.</p>';
+  $('recoger-lista').querySelectorAll('.rc-cobrar').forEach(b=> b.addEventListener('click', ()=> recogerCargarAlCarrito(b.dataset.id)));
+}
+async function recogerAbrir(){
+  $('recoger-error').innerHTML = ''; $('recoger-lista').innerHTML = '<p class="nota">Cargando…</p>';
+  $('modal-recoger').classList.add('activo');
+  if((await recogerCargar()) === null){ $('recoger-lista').innerHTML = ''; $('recoger-error').innerHTML = '<div class="msg-error">No se pudieron consultar los pedidos.</div>'; return; }
+  recogerPintar();
+}
+function recogerCargarAlCarrito(id){
+  const fallo = m=>{ $('recoger-error').innerHTML = `<div class="msg-error">${domEsc(m)}</div>`; };
+  $('recoger-error').innerHTML = '';
+  const p = state.recogerCache.find(x=>x.id === id); if(!p) return;
+  if(state.carrito.length) return fallo('Ya hay una venta en pantalla. Cóbrala, ponla en espera o cancélala antes de cargar este pedido.');
+  if(state.domicilio) return fallo('Termina o quita la venta a domicilio antes.');
+  if(state.modoSinConexion) return fallo('Sin conexión no se pueden cobrar pedidos del catálogo.');
+  const faltan = [], nuevas = [];
+  for(const it of (p.items || [])){
+    const prod = state.catalogo.find(x=>x.varianteId === it.variante_id);
+    if(!prod){ faltan.push(it.nombre); continue; }
+    nuevas.push({ prod, it, cant: Number(it.cantidad) || 1 });
+  }
+  if(faltan.length) return fallo('Estos artículos no están en el catálogo del POS (actualízalo): ' + faltan.join(', '));
+  state.pagos = [];
+  for(const n of nuevas){
+    if(!agregarAlCarrito(n.prod, null, n.cant)){ state.carrito = []; return fallo('No se pudo cargar «' + n.prod.nombre + '» (sin precio o sin existencias según la política de la empresa).'); }
+    const l = state.carrito[state.carrito.length - 1];
+    if(l && l.varianteId === n.prod.varianteId && Number(n.it.precio) > 0){
+      const t = tasaTotal(l), actualConImp = redondear2(precioBaseEfectivo(l) * (1 + t)), pedConImp = redondear2(Number(n.it.precio));
+      if(Math.abs(actualConImp - pedConImp) > 0.005){ l.precioManual = pedConImp / (1 + t); l.precioDelPedido = true; }
+    }
+  }
+  if(p.cliente_id && state.clientes.some(c=>c.id === p.cliente_id)){ $('sel-cliente').value = p.cliente_id; aplicarClienteSeleccionado(); }
+  state.pedidoTienda = { id: p.id, codigo: p.codigo, nombre: p.nombre, telefono: p.telefono, fecha: p.fecha_entrega, desde: p.hora_desde, hasta: p.hora_hasta };
+  $('modal-recoger').classList.remove('activo');
+  pintarBannerTienda(); renderCarrito(); recalcularTotales();
+}
+function pintarBannerTienda(){
+  const b = $('tienda-banner'), t = state.pedidoTienda;
+  if(!t){ b.style.display = 'none'; b.innerHTML = ''; return; }
+  b.style.display = 'block';
+  b.innerHTML = `🏪 <strong>Pedido para recoger ${domEsc(t.codigo)}</strong> · ${domEsc(t.nombre)}${t.desde ? ' · ' + domHoraTxt(t.desde) + ' – ' + domHoraTxt(t.hasta || '') : ''}<br><span class="nota">Al cobrar, el pedido queda marcado como entregado.</span> <button type="button" class="btn-gris" id="tienda-quitar" style="margin-left:6px;">Quitar</button>`;
+  $('tienda-quitar').addEventListener('click', ()=>{ if(!confirm('¿Quitar el pedido y vaciar el carrito?')) return; state.carrito = []; state.pagos = []; state.pedidoTienda = null; pintarBannerTienda(); renderCarrito(); recalcularTotales(); });
+}
+$('btn-recoger').addEventListener('click', recogerAbrir);
+setInterval(()=>{ if(state.sesionCaja && !state.modoSinConexion && !document.hidden) recogerCargar(); }, 60000);
+$('recoger-salir').addEventListener('click', ()=> $('modal-recoger').classList.remove('activo'));
 // ---- Dividir cuenta: cobra solo una parte; el resto queda en el ticket de la mesa hasta que se cobre ----
 function dvLineasTicket(arr){
   return arr.map(l=>({
@@ -5173,6 +5259,7 @@ $('ticket-imprimir').addEventListener('click', ()=>{ window.print(); setTimeout(
 
 function reiniciarVenta(){
   state.carrito = [];
+  state.pedidoTienda = null; if(typeof pintarBannerTienda === 'function') pintarBannerTienda();
   state.sinStockOk = new Set();
   state.propinaPct = null; state.propinaMonto = 0; if($('propina-monto')) $('propina-monto').value = ''; state.division = null; if(typeof pintarBtnDividir === 'function') pintarBtnDividir();
   state.ticketEsperaId = null; // (si seguía retomado, el ticket ya se cobró/guardó antes; nunca se borra aquí)
