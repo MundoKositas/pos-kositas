@@ -1006,7 +1006,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.22.001';
+const APP_VERSION = '1.22.002';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -3347,14 +3347,28 @@ function clasificarPagosDetalle(pagosDetalle){
     otras: { filas: otras, subtotal: subtotal(otras) },
   };
 }
-function clasificarMovimientos(movimientos){
+function clasificarMovimientos(movimientos, foliosCanc){
+  // v1.22.002: la salida «Cancelación ticket FOLIO (efectivo devuelto)» de una venta cancelada en ESTE mismo
+  // turno no es salida real de caja (esa venta ya no cuenta en efectivo). Se separa en `canceladas` para
+  // mostrarla aparte, sin sumarla a las salidas.
+  const esCancTurno = m => m.tipo==='salida' && Array.isArray(foliosCanc) && foliosCanc.length && /^Cancelaci/i.test(m.motivo||'') && foliosCanc.some(f=>String(m.motivo).includes(f));
+  const canceladas = (movimientos||[]).filter(esCancTurno);
   const entradas = (movimientos||[]).filter(m=>m.tipo==='entrada');
-  const salidas = (movimientos||[]).filter(m=>m.tipo==='salida');
+  const salidas = (movimientos||[]).filter(m=>m.tipo==='salida' && !esCancTurno(m));
   const subtotal = (filas)=> filas.reduce((s,f)=>s+Number(f.monto||0), 0);
   return {
     entradas: { filas: entradas, subtotal: subtotal(entradas) },
     salidas: { filas: salidas, subtotal: subtotal(salidas) },
+    canceladas: { filas: canceladas, subtotal: subtotal(canceladas) },
   };
+}
+// Sección informativa «Cancelados del turno» (no afecta el efectivo esperado).
+function htmlCanceladosTurno(canc){
+  if(!canc || !canc.filas.length) return '';
+  return `
+    <p class="nota" style="margin-top:10px;margin-bottom:2px;"><strong>Cancelados de este turno</strong> <span class="nota">(informativo — no afecta el efectivo esperado)</span></p>
+    ${canc.filas.map(m=>`<div class="linea"><span>${m.motivo||''}</span><span>${money(m.monto)}</span></div>`).join('')}
+  `;
 }
 // Bloque en pantalla (dentro de un contenedor .totales) para un grupo con subtotal — usado para
 // mostrar las entradas/salidas de efectivo itemizadas (concepto + importe) en las pantallas de
@@ -3379,7 +3393,7 @@ function agregarPaginaPagosMovimientosPDF(doc, reporte, { titulo, subtitulo, fil
   const pagos = clasificarPagosDetalle(reporte.pagos_detalle);
   const creditos = reporte.creditos_detalle || [];
   const subtotalCreditos = creditos.reduce((s,c)=>s+Number(c.monto||0), 0);
-  const movs = clasificarMovimientos(reporte.movimientos);
+  const movs = clasificarMovimientos(reporte.movimientos, reporte._foliosCanc);
 
   doc.addPage();
   doc.setFont('helvetica', 'bold');
@@ -6568,6 +6582,7 @@ async function calcularResumenCierre(){
   try{
     const resp = await sb.rpc('reporte_ventas', { p_sesion_caja_id: sesion.id });
     if(!resp.error) reporteSesion = resp.data;
+    if(reporteSesion) reporteSesion._foliosCanc = foliosCanc;
   } catch(err){ /* se ignora, ver comentario arriba */ }
   // Ronda 56: precios de emergencia capturados en esta sesión — artículos que se vendieron sin
   // precio en catálogo y que hay que actualizar. Si falla la consulta, no se interrumpe el cierre.
@@ -6580,7 +6595,7 @@ async function calcularResumenCierre(){
     incidentesPrecio = inc || [];
   } catch(err){ /* se ignora, ver comentario arriba */ }
   const propinas = await propinasSesion(sesion.id);
-  return { fondoInicial, ventasEfectivo, entradas, salidas, esperado, ventasCredito, desglose, movimientos: movs||[], reporteSesion, incidentesPrecio, propinas };
+  return { fondoInicial, ventasEfectivo, entradas, salidas, esperado, ventasCredito, desglose, movimientos: movs||[], foliosCanc, reporteSesion, incidentesPrecio, propinas };
 }
 
 // Bloque en pantalla "Movimientos de caja" (Ronda 19): cantidad+importe de ventas completadas y
@@ -6626,6 +6641,7 @@ function renderResumenCierre(r){
     const nota = notaComprobante(nombre);
     return `<div class="linea"><span>${nombre}${nota?` <span class="nota">(${nota})</span>`:''}</span><span>${money(total)}</span></div>`;
   }).join('');
+  const movsC = clasificarMovimientos(r.movimientos, r.foliosCanc);
   $('cierre-resumen').innerHTML = `
     <div class="linea"><span>Fondo inicial</span><span>${money(r.fondoInicial)}</span></div>
     <div class="linea"><span>+ Ventas en efectivo</span><span>${money(r.ventasEfectivo)}</span></div>
@@ -6635,8 +6651,9 @@ function renderResumenCierre(r){
     <p class="nota" style="margin-top:12px;">Otras formas de pago de esta sesión (no se cuentan en caja física, pero deben cuadrar con sus comprobantes):</p>
     ${filasOtras}
     <div class="linea"><span>Ventas a crédito <span class="nota">(entregar tickets/pagarés firmados por el cliente)</span></span><span>${money(r.ventasCredito)}</span></div>
-    ${htmlGrupoConSubtotal('Entradas de efectivo', clasificarMovimientos(r.movimientos).entradas.filas, clasificarMovimientos(r.movimientos).entradas.subtotal, m=>`<div class="linea"><span>${m.motivo||'(sin concepto)'}</span><span>${money(m.monto)}</span></div>`)}
-    ${htmlGrupoConSubtotal('Salidas de efectivo', clasificarMovimientos(r.movimientos).salidas.filas, clasificarMovimientos(r.movimientos).salidas.subtotal, m=>`<div class="linea"><span>${m.motivo||'(sin concepto)'}</span><span>${money(m.monto)}</span></div>`)}
+    ${htmlGrupoConSubtotal('Entradas de efectivo', movsC.entradas.filas, movsC.entradas.subtotal, m=>`<div class="linea"><span>${m.motivo||'(sin concepto)'}</span><span>${money(m.monto)}</span></div>`)}
+    ${htmlGrupoConSubtotal('Salidas de efectivo', movsC.salidas.filas, movsC.salidas.subtotal, m=>`<div class="linea"><span>${m.motivo||'(sin concepto)'}</span><span>${money(m.monto)}</span></div>`)}
+    ${htmlCanceladosTurno(movsC.canceladas)}
     ${htmlPropinasCierre(r.propinas)}
     ${htmlMovimientosCajaResumen(r.reporteSesion)}
     ${htmlIncidentesPrecioResumen(r.incidentesPrecio)}
@@ -6782,6 +6799,10 @@ $('cierre-confirmar').addEventListener('click', async ()=>{
   try{
     const resp = await sb.rpc('reporte_ventas', { p_sesion_caja_id: state.sesionCaja.id });
     if(!resp.error) reporteSesion = resp.data;
+    if(reporteSesion){
+      const { data: cn } = await sb.from('ventas').select('folio').eq('sesion_caja_id', state.sesionCaja.id).eq('estado', 'cancelada');
+      reporteSesion._foliosCanc = (cn||[]).map(v=>v.folio).filter(Boolean);
+    }
   } catch(err){ /* se ignora: el cierre ya se registró, solo se omite el detalle adicional */ }
   let incidentesPrecio = [];
   try{
@@ -6797,7 +6818,7 @@ $('cierre-confirmar').addEventListener('click', async ()=>{
     const nota = notaComprobante(d.forma_pago);
     return `<div class="linea"><span>${d.forma_pago}${nota?` <span class="nota">(${nota})</span>`:''}</span><span>${money(d.total)}</span></div>`;
   }).join('');
-  const movsSesion = clasificarMovimientos(reporteSesion ? reporteSesion.movimientos : []);
+  const movsSesion = clasificarMovimientos(reporteSesion ? reporteSesion.movimientos : [], reporteSesion ? reporteSesion._foliosCanc : null);
   $('modal-cerrar-caja').classList.remove('activo');
   $('resultado-cierre-body').innerHTML = `
     <div class="linea"><span>Fondo inicial</span><span>${money(r.fondo_inicial)}</span></div>
@@ -6812,6 +6833,7 @@ $('cierre-confirmar').addEventListener('click', async ()=>{
     <div class="linea"><span>Ventas a crédito <span class="nota">(entregar tickets/pagarés firmados por el cliente)</span></span><span>${money(r.ventas_credito)}</span></div>
     ${htmlGrupoConSubtotal('Entradas de efectivo', movsSesion.entradas.filas, movsSesion.entradas.subtotal, m=>`<div class="linea"><span>${m.motivo||'(sin concepto)'}</span><span>${money(m.monto)}</span></div>`)}
     ${htmlGrupoConSubtotal('Salidas de efectivo', movsSesion.salidas.filas, movsSesion.salidas.subtotal, m=>`<div class="linea"><span>${m.motivo||'(sin concepto)'}</span><span>${money(m.monto)}</span></div>`)}
+    ${htmlCanceladosTurno(movsSesion.canceladas)}
     ${htmlPropinasCierre(await propinasSesion(state.sesionCaja.id))}
     ${htmlMovimientosCajaResumen(reporteSesion)}
     ${htmlIncidentesPrecioResumen(incidentesPrecio)}
