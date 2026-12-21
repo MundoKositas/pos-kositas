@@ -1006,7 +1006,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.22.002';
+const APP_VERSION = '1.22.003';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -5211,6 +5211,10 @@ function rangoRepartoDeFecha(fechaISO){
 }
 function actualizarHintHorario(){
   const hint = $('dom-horario-hint'); const r = rangoRepartoDeFecha($('dom-fecha').value);
+  // v1.22.003: si hay horarios por botón (Admin → Horarios de entrega) y el elegido es uno de ellos, ese horario ya es el válido:
+  // no se compara contra el horario general de «Datos del servicio» (daba un aviso falso cuando no coinciden).
+  const vv = state.domVent, dd = $('dom-desde').value, hh = $('dom-hasta').value;
+  if(vv && vv.modo === 'ventanas' && dd && hh && (vv.ventanas || []).some(x=>x.desde === dd && x.hasta === hh)){ hint.textContent = ''; return; }
   if(!r){ hint.textContent = ''; return; }
   const d = $('dom-desde').value, h = $('dom-hasta').value;
   const fuera = (d && d < r.desde) || (h && h > r.hasta) || (d && h && d > h);
