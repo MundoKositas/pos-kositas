@@ -675,7 +675,7 @@ body.rol-solo-cocina #btn-tickets-espera, body.rol-solo-cocina #btn-mesas-hdr, b
     <div class="campo" id="dom-ventanas-caja" style="display:none;"><label>Horario de entrega</label><div id="dom-ventanas" style="display:flex;flex-wrap:wrap;gap:6px;"></div></div>
     <p class="nota" id="dom-horario-hint" style="margin:-4px 0 8px;font-size:.75rem;"></p>
     <div style="display:flex;gap:8px;">
-      <div class="campo" style="flex:1;"><label>El cliente paga</label><select id="dom-metodo"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select></div>
+      <div class="campo" style="flex:1;"><label>El cliente paga</label><select id="dom-metodo"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="credito">A crédito (cliente)</option></select></div>
       <div class="campo" style="flex:1;"><label>Paga con (efectivo)</label><input type="number" id="dom-paga-con" min="0" step="1"><small id="dom-total-hint" style="display:block;color:#6b7280;font-size:.75rem;margin-top:2px;"></small></div>
     </div>
     <div class="campo"><label>Notas</label><input type="text" id="dom-notas" maxlength="500"></div>
@@ -1006,7 +1006,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 // Versión visible del archivo: MAYOR.MENOR.PARCHE — mientras el POS esté en construcción,
 // MAYOR se queda en 1; MENOR sube en cambios grandes; PARCHE (3 dígitos) sube en cada entrega,
 // así se puede confirmar a simple vista que el navegador está usando el archivo más reciente.
-const APP_VERSION = '1.22.003';
+const APP_VERSION = '1.22.004';
 
 // Ronda 33 (2026-09-05): solo estos roles deben poder entrar y operar el Punto de Venta — Adrián
 // reportó que un usuario con rol "Comprador" pudo entrar y vender, cuando ese rol es para
@@ -3987,7 +3987,7 @@ function mostrarTicket(ventaId, venta, desglose, folioProvisional){
       ${Number(venta.propina) > 0 ? `<div class="linea"><span>Propina</span><span>${money(venta.propina)}</span></div><div class="linea total-final"><span>Total pagado</span><span>${money(Number(venta.total) + Number(venta.propina))}</span></div>` : ''}
     </div>
     ${state.domicilio ? `
-    <p class="nota" style="margin-top:12px;font-weight:700;">${state.domicilio.metodoPago === 'transferencia' ? 'El cliente paga por transferencia (ya o al recibir).' : 'El cliente paga en efectivo' + (state.domicilio.pagaCon ? ' · paga con ' + money(state.domicilio.pagaCon) + ' · cambio a llevar: ' + money(Math.max(0, state.domicilio.pagaCon - venta.total)) : '') + '.'}</p>
+    <p class="nota" style="margin-top:12px;font-weight:700;">${state.domicilio.metodoPago === 'credito' ? 'A crédito del cliente: NO se cobra al entregar.' : state.domicilio.metodoPago === 'transferencia' ? 'El cliente paga por transferencia (ya o al recibir).' : 'El cliente paga en efectivo' + (state.domicilio.pagaCon ? ' · paga con ' + money(state.domicilio.pagaCon) + ' · cambio a llevar: ' + money(Math.max(0, state.domicilio.pagaCon - venta.total)) : '') + '.'}</p>
     <div style="margin-top:14px;border-top:1px dashed #000;padding-top:10px;"><p style="margin:0;">Recibí de conformidad los artículos de este pedido por un total de <strong>${money(venta.total)}</strong>, cargados a mi cuenta, y me comprometo a entregarlos al cliente y liquidar el importe a ${domEsc(state.empresaNombre)}.</p><div style="margin:64px auto 0;border-top:1px solid #000;width:85%;"></div><p style="text-align:center;margin:4px 0 0;">Firma del repartidor</p><p style="text-align:center;margin:2px 0 0;">${domEsc(state.domicilio.repartidorNombre)}</p></div>
     ` : venta.tipo_venta === 'credito' ? `
     <p class="nota" style="margin-top:12px;margin-bottom:2px;font-weight:700;">Venta a crédito — cargada a la cuenta de ${cliente?.nombre || 'cliente'}.</p>
@@ -4567,7 +4567,7 @@ function recogerHtmlSurtir(p){
     <div class="box"><b>${domEsc(p.codigo)}</b> · ${domEsc(p.nombre)}<br>📞 ${domEsc(p.telefono || '')}<br>Recoge: ${domEsc(f)}${domEsc(h)}</div>
     ${filas}
     ${p.notas ? `<div class="nt"><b>Nota:</b> ${domEsc(p.notas)}</div>` : ''}
-    <div class="nt">Total: <b>${money(p.total)}</b> · ${p.metodo_pago === 'transferencia' ? 'Transferencia' : 'Efectivo'}</div></body></html>`;
+    <div class="nt">Total: <b>${money(p.total)}</b> · ${p.metodo_pago === 'credito' ? 'A crédito (no cobrar)' : p.metodo_pago === 'transferencia' ? 'Transferencia' : 'Efectivo'}</div></body></html>`;
 }
 // Marca el pedido como surtido (listo para recoger) y abre WhatsApp con el aviso ya escrito para el cliente.
 async function recogerSurtir(id, marcar, btn){
@@ -4598,7 +4598,7 @@ function recogerPintar(){
     const h = p.hora_desde ? ` · ${domHoraTxt(p.hora_desde)} – ${domHoraTxt(p.hora_hasta || '')}` : '';
     return `<div style="border:1px solid #ddd;border-radius:10px;padding:10px;margin:8px 0;">
       <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong>${domEsc(p.codigo)} · ${domEsc(p.nombre)}</strong><span>${money(p.total)}</span></div>
-      <div class="nota" style="margin:2px 0;">📅 ${f}${h} · 📞 ${domEsc(p.telefono || '')} · ${p.metodo_pago === 'transferencia' ? '🏦 transferencia' : '💵 efectivo'}</div>
+      <div class="nota" style="margin:2px 0;">📅 ${f}${h} · 📞 ${domEsc(p.telefono || '')} · ${p.metodo_pago === 'credito' ? '🧾 a crédito (no cobrar)' : p.metodo_pago === 'transferencia' ? '🏦 transferencia' : '💵 efectivo'}</div>
       <div style="margin:4px 0 8px;font-size:.9rem;">${(p.items || []).map(i=>`${domEsc(i.cantidad)} × ${domEsc(i.nombre)}`).join('<br>')}</div>
       ${p.notas ? `<div class="nota">📝 ${domEsc(p.notas)}</div>` : ''}
       <div style="margin:2px 0 8px;">${p.estado === 'surtido' ? '<span style="background:#16a34a;color:#fff;border-radius:6px;padding:2px 8px;font-weight:700;font-size:.85rem;">✅ Surtido · listo para recoger</span>' : '<span style="background:#f59e0b;color:#fff;border-radius:6px;padding:2px 8px;font-weight:700;font-size:.85rem;">🕓 Por surtir</span>'}</div>
@@ -5008,7 +5008,7 @@ function pintarBannerDomicilio(){
   b.style.display = 'block';
   b.innerHTML = `<strong>🛵 Venta a domicilio${d.codigo ? ' · pedido ' + domEsc(d.codigo) : ''}</strong><br>
     Cliente: ${domEsc(d.nombre)} · ${domEsc(d.telefono)}<br>${domEsc(d.domicilio)}${d.colonia ? ', ' + domEsc(d.colonia) : ''}<br>
-    Repartidor: ${domEsc(d.repartidorNombre)} (se le carga a crédito) · ${d.metodoPago === 'transferencia' ? 'Paga por transferencia' : 'Paga en efectivo' + (d.pagaCon ? ' con ' + money(d.pagaCon) : '')}
+    Repartidor: ${domEsc(d.repartidorNombre)} (se le carga a crédito) · ${d.metodoPago === 'credito' ? '🧾 A crédito del cliente: se le pasa al marcarse entregado' : d.metodoPago === 'transferencia' ? 'Paga por transferencia' : 'Paga en efectivo' + (d.pagaCon ? ' con ' + money(d.pagaCon) : '')}
     <div style="margin-top:6px;display:flex;gap:6px;"><button type="button" class="btn-gris" id="dom-editar">Editar datos</button><button type="button" class="btn-gris" id="dom-quitar">Quitar domicilio</button></div>`;
   $('dom-editar').addEventListener('click', abrirModalDomicilio);
   $('dom-quitar').addEventListener('click', ()=>quitarDomicilio(true));
@@ -5117,12 +5117,21 @@ $('dom-confirmar').addEventListener('click', ()=>{
   }
   if(!state.carrito.some(l=>!l.esEnvio)) return fallo('Agrega artículos al carrito (o captura el código del pedido).');
   actualizarPagaConSugerido();
+  // v1.22.004: pedido «A crédito (cliente)»: la mercancía queda a cargo del repartidor y pasa al cliente al marcarse entregada.
+  if($('dom-metodo').value === 'credito'){
+    const cid = state.domClienteFinal?.id || state.domPedidoBuscado?.cliente_id || null;
+    const cf = cid ? state.clientes.find(c=>c.id === cid) : null;
+    if(!cf) return fallo('Para vender «A crédito (cliente)» busca y elige al cliente registrado (por nombre o teléfono). Un cliente nuevo no tiene crédito.');
+    if(!clienteTieneCreditoAutorizado(cf)) return fallo(cf.nombre + ' no tiene crédito autorizado. Asígnale una condición de pago en Admin → Clientes.');
+    const totC = Math.round((domTotalArticulos(true) + envio) * 100) / 100;
+    if(totC > creditoDisponibleCliente(cf) + 0.001) return fallo('El pedido (' + money(totC) + ') excede el crédito disponible de ' + cf.nombre + ' (' + money(creditoDisponibleCliente(cf)) + ').');
+  }
   { const pc = Number($('dom-paga-con').value) || 0; if($('dom-metodo').value === 'efectivo' && pc > 0){ const totEsperado = Math.round((domTotalArticulos(true) + envio) * 100) / 100; if(pc + 0.001 < totEsperado) return fallo('«Paga con» (' + money(pc) + ') es menor que el total a cobrar (' + money(totEsperado) + ').'); } }
   state.domicilio = { pedidoId: ped?.id || state.domicilio?.pedidoId || null, codigo: ped?.codigo || state.domicilio?.codigo || null,
     repartidorId: rep.id, repartidorNombre: rep.nombre, repartidorClienteId: rep.cliente_id, clienteFinalId: state.domClienteFinal?.id || null,
     nombre, telefono: tel, domicilio: dom, colonia: $('dom-colonia').value.trim(), envio, fecha: $('dom-fecha').value || null,
     horaDesde: $('dom-desde').value || null, horaHasta: $('dom-hasta').value || null, metodoPago: $('dom-metodo').value,
-    pagaCon: $('dom-metodo').value === 'transferencia' ? null : (Number($('dom-paga-con').value) || null), notas: $('dom-notas').value.trim() };
+    pagaCon: $('dom-metodo').value !== 'efectivo' ? null : (Number($('dom-paga-con').value) || null), notas: $('dom-notas').value.trim() };
   try{ aplicarLineaEnvio(); }catch(e){ state.domicilio = null; return fallo(e.message); }
   // El cargo va a la cuenta del repartidor: ese es el "cliente" de la venta.
   state.clienteId = rep.cliente_id;
@@ -5259,7 +5268,7 @@ function pintarDomVentanas(){
 $('dom-fecha').addEventListener('change', ()=>{ if(!state.domHoraManual){ $('dom-desde').value = ''; $('dom-hasta').value = ''; } domCargarVentanas(); });
 // con transferencia no aplica «paga con»
 function actualizarMetodoDom(){
-  const t = $('dom-metodo').value === 'transferencia';
+  const t = $('dom-metodo').value !== 'efectivo'; // transferencia o crédito del cliente: no aplica «paga con»
   $('dom-paga-con').disabled = t; if(t) $('dom-paga-con').value = '';
   $('dom-paga-con').placeholder = t ? 'No aplica' : '';
   if(!t) $('dom-paga-con').dataset.manual = $('dom-paga-con').value ? $('dom-paga-con').dataset.manual : '';
