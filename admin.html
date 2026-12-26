@@ -4079,8 +4079,7 @@ async function leerTodo(armar){
   }
   return { data: todo, error: null };
 }
-async function cargarProductos(){
-  const { data, error } = await leerTodo(()=> sb.from('variantes').select(`
+const SELECT_VARIANTE_CATALOGO = `
     id, nombre_variante, activo, precio_propio, color_id, talla_id, imagen_url,
     producto:productos!inner(id, empresa_id, proveedor_inicial_id, nombre, marca, marca_id, activo, activo_reparto, imagen_url, costo_ultima_compra,
       linea_articulo_id, unidad_medida_id, clave_prod_serv_sat, caracteristicas, clave_pedido, inventariable, controla_lote, lleva_serie, favorito, dias_entrega_sobre_pedido, multiplo_pedido,
@@ -4088,9 +4087,8 @@ async function cargarProductos(){
     precios:variante_precios(precio, lista_precio_id, porcentaje_margen_manual),
     stock:existencias(cantidad, minimo, maximo, almacen_id),
     codigos:codigos_barra(codigo, tipo, factor_unidades_base)
-  `).eq('producto.empresa_id', state.empresaId));
-  if(error){ console.error(error); return; }
-  state.productos = (data||[]).map(v=>{
+  `;
+function mapearVarianteCatalogo(v){
     const existenciaAlmacen = (v.stock||[]).find(s=>s.almacen_id===state.almacenId) || v.stock?.[0];
     const codigos = (v.codigos||[]).map(c=>({codigo: c.codigo, tipo: c.tipo, factor: c.factor_unidades_base}));
     return {
@@ -4118,7 +4116,20 @@ async function cargarProductos(){
       codigos,
       codigoPrincipal: codigos.find(c=>c.tipo==='individual')?.codigo || codigos[0]?.codigo || '',
     };
-  });
+}
+async function cargarProductos(){
+  const { data, error } = await leerTodo(()=> sb.from('variantes').select(SELECT_VARIANTE_CATALOGO).eq('producto.empresa_id', state.empresaId));
+  if(error){ console.error(error); return; }
+  state.productos = (data||[]).map(mapearVarianteCatalogo);
+  renderCatalogo();
+  renderReporte();
+}
+// Recarga SOLO las variantes de un artículo (no las ~6,000 del catálogo completo)
+async function recargarProductoPuntual(productoId){
+  if(!productoId){ await cargarProductos(); return; }
+  const { data, error } = await sb.from('variantes').select(SELECT_VARIANTE_CATALOGO).eq('producto_id', productoId);
+  if(error || !data){ console.error(error); await cargarProductos(); return; }
+  state.productos = state.productos.filter(p=>p.productoId!==productoId).concat(data.map(mapearVarianteCatalogo));
   renderCatalogo();
   renderReporte();
 }
@@ -6229,7 +6240,8 @@ async function guardarProducto(){
     } }
   { const { data: vv } = await sb.from('variantes').select('producto_id').eq('id', data).maybeSingle();
     if(vv?.producto_id){ const { error: eL } = await sb.from('productos').update({ caracteristicas: $('prod-caracteristicas').value.trim() || null, clave_pedido: $('prod-clave-pedido').value.trim() || null, controla_lote: $('prod-controla-lote').checked, lleva_serie: $('prod-lleva-serie').checked, favorito: $('prod-favorito').checked, dias_entrega_sobre_pedido: Math.max(0, parseInt($('prod-dias-pedido').value,10)||0), multiplo_pedido: Math.max(1, parseInt($('prod-multiplo').value,10)||1) }).eq('id', vv.producto_id); if(eL) console.error(eL); } }
-  await cargarProductos();
+  { const { data: vp } = await sb.from('variantes').select('producto_id').eq('id', data).maybeSingle();
+    await recargarProductoPuntual(vp?.producto_id || null); }
   // El snapshot se actualiza para que formTieneCambios() ya no detecte estos cambios como pendientes
   // (relevante para el flujo de "Guardar y continuar" desde el modal de cambios sin guardar).
   state.formSnapshot = capturarEstadoFormulario();
