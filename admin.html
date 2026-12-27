@@ -1035,6 +1035,7 @@
         <select id="pv-formato"><option value="xlsx">Excel</option><option value="pdf">PDF</option></select>
         <button type="button" class="btn-primario" id="pv-exportar-pedido">Exportar pedido</button>
         <button type="button" class="btn-gris" id="pv-exportar-reporte">Reporte de resurtido por proveedor</button>
+        <button type="button" class="btn-gris" id="pv-exportar-lista" title="PDF horizontal en 4 columnas: cantidad, producto, marca (stock, reorden, máximo)">Lista de surtido (PDF 4 col.)</button>
         <span style="border-left:1px solid var(--borde);height:26px;margin:0 6px;"></span>
         <span class="nota" style="margin:0;">Proveedor inicial y múltiplos:</span>
         <button type="button" class="btn-gris" id="pv-plantilla">Descargar plantilla</button>
@@ -2462,7 +2463,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.55.003';
+const APP_VERSION = '1.55.004';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -5470,6 +5471,54 @@ $('pv-exportar-reporte').addEventListener('click', async ()=>{
   const enc = ['Producto', 'Marca', 'Stock', 'Punto de reorden', `Costo (${conImp?'con':'sin'} imp.)`, 'Cantidad a punto de reorden', 'Total resurtido (punto de reorden)', 'Cantidad a stock máximo', 'Total resurtido (stock máximo)', 'Temporada'];
   const t = pvTablaExport(pvAgrupar(filas), f=>[f.producto, f.marca, f.stock, f.minimo, f.costo, f.cantReorden, f.totalReorden, f.cantMaximo, f.totalMaximo, f.temporada], [2, 3, 5, 6, 7, 8], 10);
   await pvExportar('reporte_resurtido_proveedor', 'Resurtido por proveedor', enc, t.filas, t.tipos, [4, 6, 8], [2, 3, 4, 5, 6, 7, 8]);
+});
+// Lista de surtido para llevar impresa: PDF horizontal en 4 columnas, un renglón corrido por artículo:
+// "cantidad PRODUCTO marca (stock, reorden, máximo)". Siempre PDF, sin importar el formato elegido.
+$('pv-exportar-lista').addEventListener('click', ()=>{
+  const filas = pvFilas().filter(f=>f.incluido && f.cantPedir > 0);
+  if(!filas.length){ $('pv-error').innerHTML = '<div class="msg-error">No hay renglones en el pedido.</div>'; return; }
+  $('pv-error').innerHTML = '';
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+  const mx = 24, top = 46, bottom = 24, gap = 14, cols = 4;
+  const cw = (W - mx*2 - gap*(cols-1)) / cols;
+  const fs = 8, lh = 9.6, caja = 6;
+  const titulo = `Lista de surtido — ${state.empresaNombre || ''} — ${new Date().toLocaleDateString('es-MX')}`;
+  let col = 0, y = top, pag = 1;
+  const cabecera = ()=>{
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(0);
+    doc.text(titulo, mx, 26);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+    doc.text(`Pág. ${pag}`, W - mx, 26, { align: 'right' });
+    doc.setLineWidth(0.6); doc.line(mx, 32, W - mx, 32);
+  };
+  cabecera();
+  const avanzar = (alto)=>{
+    if(y + alto <= H - bottom) return;
+    col++; y = top;
+    if(col >= cols){ doc.addPage(); pag++; col = 0; cabecera(); }
+  };
+  const x0 = ()=> mx + col*(cw + gap);
+  pvAgrupar(filas).forEach(g=>{
+    avanzar(lh*3);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+    doc.text(`${g.nombre} (${g.filas.length})`, x0(), y + 7);
+    y += lh + 3;
+    doc.setLineWidth(0.4); doc.line(x0(), y - 2, x0() + cw, y - 2);
+    g.filas.forEach(f=>{
+      const marca = f.marca && f.marca !== '—' ? ` ${f.marca}` : '';
+      const texto = `${f.cantPedir} ${f.nombre}${marca} (${f.stock}, ${f.minimo}, ${f.maximo})`;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(fs);
+      const lineas = doc.splitTextToSize(texto, cw - caja - 4);
+      avanzar(lineas.length*lh + 3);
+      doc.setLineWidth(0.4); doc.rect(x0(), y + 1, caja, caja);
+      doc.text(lineas, x0() + caja + 4, y + 7);
+      y += lineas.length*lh + 3;
+    });
+    y += 6;
+  });
+  doc.save(`lista_surtido_${fechaLocalISO()}.pdf`);
 });
 // Plantilla de proveedor inicial: todos los artículos activos, con el proveedor inicial actual (si hay)
 // y el proveedor por historial (solo informativo). Se importa por Código de barras + Proveedor inicial.
