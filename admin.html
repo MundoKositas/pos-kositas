@@ -2463,7 +2463,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.55.004';
+const APP_VERSION = '1.55.005';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -5481,31 +5481,31 @@ $('pv-exportar-lista').addEventListener('click', ()=>{
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
-  const mx = 24, top = 46, bottom = 24, gap = 14, cols = 4;
+  const mx = 24, top = 58, bottom = 24, gap = 14, cols = 4;
   const cw = (W - mx*2 - gap*(cols-1)) / cols;
   const fs = 8, lh = 9.6, caja = 6;
   const titulo = `Lista de surtido — ${state.empresaNombre || ''} — ${new Date().toLocaleDateString('es-MX')}`;
-  let col = 0, y = top, pag = 1;
+  let col = 0, y = top, pag = 1, provActual = '';
+  // Encabezado de cada hoja: título y página arriba; el proveedor centrado debajo (no se empalma con las columnas).
   const cabecera = ()=>{
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(0);
-    doc.text(titulo, mx, 26);
+    doc.setTextColor(0);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
-    doc.text(`Pág. ${pag}`, W - mx, 26, { align: 'right' });
-    doc.setLineWidth(0.6); doc.line(mx, 32, W - mx, 32);
+    doc.text(titulo, mx, 16);
+    doc.text(`Pág. ${pag}`, W - mx, 16, { align: 'right' });
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(13);
+    doc.text(doc.splitTextToSize(provActual, W - mx*2)[0] || '', W/2, 34, { align: 'center' });
+    doc.setLineWidth(0.6); doc.line(mx, 42, W - mx, 42);
   };
-  cabecera();
+  const nuevaHoja = ()=>{ doc.addPage(); pag++; col = 0; y = top; cabecera(); };
   const avanzar = (alto)=>{
     if(y + alto <= H - bottom) return;
     col++; y = top;
-    if(col >= cols){ doc.addPage(); pag++; col = 0; cabecera(); }
+    if(col >= cols) nuevaHoja();
   };
   const x0 = ()=> mx + col*(cw + gap);
-  pvAgrupar(filas).forEach(g=>{
-    avanzar(lh*3);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
-    doc.text(`${g.nombre} (${g.filas.length})`, x0(), y + 7);
-    y += lh + 3;
-    doc.setLineWidth(0.4); doc.line(x0(), y - 2, x0() + cw, y - 2);
+  pvAgrupar(filas).forEach((g, i)=>{
+    provActual = `${g.nombre} (${g.filas.length} artículos)`;
+    if(i === 0) cabecera(); else nuevaHoja(); // cada proveedor inicia en su propia hoja
     g.filas.forEach(f=>{
       const marca = f.marca && f.marca !== '—' ? ` ${f.marca}` : '';
       const texto = `${f.cantPedir} ${f.nombre}${marca} (${f.stock}, ${f.minimo}, ${f.maximo})`;
@@ -5516,7 +5516,6 @@ $('pv-exportar-lista').addEventListener('click', ()=>{
       doc.text(lineas, x0() + caja + 4, y + 7);
       y += lineas.length*lh + 3;
     });
-    y += 6;
   });
   doc.save(`lista_surtido_${fechaLocalISO()}.pdf`);
 });
