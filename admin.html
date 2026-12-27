@@ -2463,7 +2463,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.55.005';
+const APP_VERSION = '1.55.006';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -5512,6 +5512,7 @@ $('pv-exportar-lista').addEventListener('click', ()=>{
       doc.setFont('helvetica', 'normal'); doc.setFontSize(fs);
       const lineas = doc.splitTextToSize(texto, cw - caja - 4);
       avanzar(lineas.length*lh + 3);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(fs); // el encabezado de hoja nueva cambia la letra: se restablece
       doc.setLineWidth(0.4); doc.rect(x0(), y + 1, caja, caja);
       doc.text(lineas, x0() + caja + 4, y + 7);
       y += lineas.length*lh + 3;
