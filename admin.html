@@ -1645,6 +1645,11 @@
     <div class="card" style="background:var(--bg);margin:10px 0;">
       <div class="fila" style="justify-content:space-between;"><strong id="xml-asociar-descripcion"></strong><span id="xml-asociar-cantidad-costo"></span></div>
     </div>
+    <div class="campo" style="margin:0 0 10px;">
+      <label>Piezas de tu catálogo que trae cada unidad facturada</label>
+      <input type="number" id="xml-asociar-piezas" min="0.0001" step="any" value="1" style="max-width:140px;">
+      <p class="nota" style="margin:4px 0 0;" id="xml-asociar-piezas-nota">Ej.: te facturan 1 caja que trae 24 piezas → escribe 24. Si facturan pieza por pieza, deja 1. Se recuerda para este proveedor.</p>
+    </div>
     <p>¿Este producto ya existe en tu catálogo con otro nombre o código? Búscalo y selecciónalo:</p>
     <div class="campo" style="position:relative;">
       <label>Buscar producto existente (código o nombre)</label>
@@ -2464,7 +2469,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.55.007';
+const APP_VERSION = '1.55.008';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -7381,8 +7386,9 @@ function renderLineasCompra(scrollAlFinal){
     const cant = Number(l.cantidad) || 0;
     const btnLote = pr?.controlaLote ? `<div><button type="button" class="btn-gris compra-lote-btn" data-idx="${i}" style="font-size:.78rem;padding:2px 8px;">📅 ${l.lote ? 'Lote: ' + rpEsc(l.lote.codigo || '—') + ' · caduca ' + (l.lote.caducidad || '—') : 'Lote / caducidad (falta)'}</button></div>` : '';
     const btnSer = pr?.llevaSerie ? `<div><button type="button" class="btn-gris compra-ser-btn" data-idx="${i}" style="font-size:.78rem;padding:2px 8px;">🔢 Series: ${(l.series||[]).length} de ${cant}${(l.series||[]).length === cant && cant > 0 ? ' ✔' : ' (falta)'}</button></div>` : '';
+    const btnXml = l.xmlNoId ? `<div class="nota" style="margin:2px 0 0;">📦 XML: ${l.xmlCant} × ${l.piezas} pza(s) <button type="button" class="btn-gris compra-piezas-btn" data-idx="${i}" style="font-size:.75rem;padding:1px 7px;">Cambiar piezas por unidad</button></div>` : '';
     return `<tr>
-      <td>${l.nombre}${btnLote}${btnSer}</td>
+      <td>${l.nombre}${btnXml}${btnLote}${btnSer}</td>
       <td class="num"><strong>${pr ? existenciaEnAlmacen(pr, $('compra-almacen').value) : '—'}</strong></td>
       <td class="num">${ultimoCostoMostrado!=null?money(ultimoCostoMostrado):'—'}</td>
       <td class="num"><input type="text" inputmode="decimal" class="cant-input compra-cant num-libre" data-idx="${i}" data-dec="${decimalesPorUnidad(l.unidadMedidaId)}" value="${l.cantidad}"></td>
@@ -7423,6 +7429,20 @@ function renderLineasCompra(scrollAlFinal){
     });
   });
   $('compra-lineas-body').querySelectorAll('.quitar').forEach(btn=>btn.addEventListener('click', ()=>{ state.compraLineas.splice(Number(btn.dataset.idx),1); renderLineasCompra(); }));
+  $('compra-lineas-body').querySelectorAll('.compra-piezas-btn').forEach(b=>b.addEventListener('click', ()=>{
+    const l = state.compraLineas[Number(b.dataset.idx)]; if(!l || !l.xmlNoId) return;
+    const txt = prompt(`¿Cuántas piezas de tu catálogo trae cada unidad que facturó el proveedor?\n(${l.nombre})`, l.piezas);
+    if(txt === null) return;
+    const n = Number(String(txt).replace(',', '.'));
+    if(!(n > 0)){ alert('Escribe un número mayor a 0.'); return; }
+    l.piezas = n; l.cantidad = redondear6(l.xmlCant * n); l.costoUnitario = redondear6(l.xmlValor / n);
+    if(state.xmlProveedorId){
+      sb.from('proveedor_producto_referencias').upsert({
+        empresa_id: state.empresaId, proveedor_id: state.xmlProveedorId, no_identificacion: l.xmlNoId, variante_id: l.varianteId, piezas_por_unidad: n,
+      }, { onConflict: 'proveedor_id,no_identificacion' }).then(({error})=>{ if(error) console.error(error); });
+    }
+    renderLineasCompra();
+  }));
   $('compra-lineas-body').querySelectorAll('.compra-lote-btn').forEach(b=>b.addEventListener('click', ()=>cloteAbrir(Number(b.dataset.idx))));
   $('compra-lineas-body').querySelectorAll('.compra-ser-btn').forEach(b=>b.addEventListener('click', ()=>cserAbrir(Number(b.dataset.idx))));
   $('compra-total').textContent = money(totalCompraLineas());
@@ -7858,10 +7878,10 @@ $('compra-xml-archivo').addEventListener('change', async (e)=>{
         if(data){ proveedorId = data; $('compra-proveedor').value = data; refrescarComboBuscable('compra-proveedor'); }
       }
     }
-    let referencias = new Map(); // no_identificacion -> variante_id, de facturas anteriores de este proveedor
+    let referencias = new Map(); // no_identificacion -> { varianteId, piezas }, de facturas anteriores de este proveedor
     if(proveedorId){
-      const { data: refs } = await sb.from('proveedor_producto_referencias').select('no_identificacion, variante_id').eq('proveedor_id', proveedorId);
-      (refs||[]).forEach(r=>referencias.set(r.no_identificacion, r.variante_id));
+      const { data: refs } = await sb.from('proveedor_producto_referencias').select('no_identificacion, variante_id, piezas_por_unidad').eq('proveedor_id', proveedorId);
+      (refs||[]).forEach(r=>referencias.set(r.no_identificacion, { varianteId: r.variante_id, piezas: Number(r.piezas_por_unidad) || 1 }));
     }
 
     let agregados = 0;
@@ -7880,20 +7900,29 @@ $('compra-xml-archivo').addEventListener('change', async (e)=>{
       // parecido no es garantía de que sea el mismo producto): 1) referencia ya vinculada a este
       // proveedor (viene de una asociación o alta manual anterior, la más confiable) 2) código de
       // barras exacto. Todo lo demás pasa por el paso 2 (asociar a existente) antes de ofrecer alta.
-      const varianteRef = noId ? referencias.get(noId) : null;
-      let producto = varianteRef ? state.productos.find(p=>p.activo && p.varianteId===varianteRef) : null;
-      if(!producto && noId) producto = state.productos.find(p=>p.activo && p.codigos.some(cod=>cod.codigo===noId));
+      const refGuardada = noId ? referencias.get(noId) : null;
+      let producto = refGuardada ? state.productos.find(p=>p.activo && p.varianteId===refGuardada.varianteId) : null;
+      // Piezas de catálogo por cada unidad facturada: la de la referencia guardada de este proveedor
+      // (ej. el atún de Walmart trae 8 y el de Soriana 6); si no hay, el factor del código de empaque
+      // que coincidió (ej. código de caja = 24 piezas); si no, 1.
+      let piezas = refGuardada && producto ? refGuardada.piezas : 1;
+      if(!producto && noId){
+        producto = state.productos.find(p=>p.activo && p.codigos.some(cod=>cod.codigo===noId));
+        if(producto){ const cod = producto.codigos.find(x=>x.codigo===noId); piezas = Math.max(1, Number(cod?.factor) || 1); }
+      }
 
       if(producto){
+        const cantidadEntra = redondear6(cantidad * piezas), costoEntra = redondear6(valorUnitario / piezas);
         const existente = state.compraLineas.find(l=>l.varianteId===producto.varianteId);
-        if(existente){ existente.cantidad += cantidad; existente.costoUnitario = valorUnitario; }
+        if(existente){ existente.cantidad += cantidadEntra; existente.costoUnitario = costoEntra; existente.xmlNoId = null; }
         else {
           const listaPublica = obtenerListaPublica();
           const precioActual = listaPublica ? (producto.precios.find(pr=>pr.listaPrecioId===listaPublica.id)?.precio ?? null) : null;
           state.compraLineas.push({
             varianteId: producto.varianteId, productoId: producto.productoId, nombre: producto.nombre,
             tasa: tasaTotalProducto(producto), unidadMedidaId: producto.unidadMedidaId,
-            ultimoCosto: producto.costo, cantidad, costoUnitario: valorUnitario, precioPublico: precioActual,
+            ultimoCosto: producto.costo, cantidad: cantidadEntra, costoUnitario: costoEntra, precioPublico: precioActual,
+            xmlNoId: noId || null, xmlCant: cantidad, xmlValor: valorUnitario, piezas,
           });
         }
         agregados++;
@@ -7947,15 +7976,26 @@ function procesarPendienteXmlActual(){
   $('xml-asociar-progreso').textContent = `Quedan ${state.xmlPendientes.length} de ${total} por resolver.`;
   $('xml-asociar-descripcion').textContent = pend.descripcion || pend.noId || '(sin descripción)';
   $('xml-asociar-cantidad-costo').textContent = `Cantidad ${pend.cantidad} — ${money(pend.valorUnitario)} c/u`;
+  $('xml-asociar-piezas').value = pend.piezas || 1;
+  actualizarNotaPiezasXml();
   $('xml-asociar-error').innerHTML = '';
   $('xml-asociar-buscar').value = '';
   $('xml-asociar-resultados').innerHTML = '';
   $('modal-xml-asociar').classList.add('activo');
   $('xml-asociar-buscar').focus();
 }
+function actualizarNotaPiezasXml(){
+  const pend = state.xmlPendientes[0]; if(!pend) return;
+  const n = Number($('xml-asociar-piezas').value) || 1;
+  $('xml-asociar-piezas-nota').textContent = n === 1
+    ? 'Ej.: te facturan 1 caja que trae 24 piezas → escribe 24. Si facturan pieza por pieza, deja 1. Se recuerda para este proveedor.'
+    : `Entrarán ${redondear6(pend.cantidad * n)} pieza(s) al inventario a ${money(redondear6(pend.valorUnitario / n))} c/u (antes de impuestos). Se recuerda para este proveedor.`;
+}
+$('xml-asociar-piezas').addEventListener('input', actualizarNotaPiezasXml);
 buscadorProducto('xml-asociar-buscar', 'xml-asociar-resultados', (producto)=>{
   // Ignora la cantidad que buscadorProducto detecte por código de empaque — aquí la cantidad
   // correcta es siempre la del propio XML, no la del código escaneado en el buscador.
+  state.xmlPendientes[0].piezas = Number($('xml-asociar-piezas').value) || 1;
   const pend = state.xmlPendientes.shift();
   vincularYAgregarLineaCompra(pend, producto.varianteId);
   procesarPendienteXmlActual();
@@ -7964,6 +8004,7 @@ $('xml-asociar-dar-alta').addEventListener('click', ()=>{
   // El pendiente se queda en state.xmlPendientes[0] — recién se quita cuando se guarda el producto
   // nuevo (ver el hook de prod-guardar), para que "Cerrar" desde el modal de alta no lo pierda.
   const pend = state.xmlPendientes[0];
+  pend.piezas = Number($('xml-asociar-piezas').value) || 1;
   $('modal-xml-asociar').classList.remove('activo');
   abrirProducto(null); // ojo: resetea state.xmlPendienteActivo a false — se activa DESPUÉS, no antes
   state.xmlPendienteActivo = true;
@@ -8003,16 +8044,21 @@ $('xml-asociar-cerrar').addEventListener('click', ()=>{
 // este mismo proveedor) y agrega la línea a la compra con la cantidad/costo que traía el XML.
 function vincularYAgregarLineaCompra(pend, varianteId){
   const producto = state.productos.find(p=>p.varianteId===varianteId);
+  const piezas = Math.max(0.0001, Number(pend.piezas) || 1);
   if(producto){
-    agregarLineaCompra(producto, pend.cantidad);
+    const yaEstaba = state.compraLineas.some(l=>l.varianteId===varianteId);
+    agregarLineaCompra(producto, redondear6(pend.cantidad * piezas));
     const linea = state.compraLineas.find(l=>l.varianteId===varianteId);
-    if(linea) linea.costoUnitario = pend.valorUnitario;
+    if(linea){
+      linea.costoUnitario = redondear6(pend.valorUnitario / piezas);
+      if(yaEstaba) linea.xmlNoId = null; else Object.assign(linea, { xmlNoId: pend.noId || null, xmlCant: pend.cantidad, xmlValor: pend.valorUnitario, piezas });
+    }
     renderLineasCompra(true);
   }
   if(pend.noId && state.xmlProveedorId){
     sb.from('proveedor_producto_referencias').upsert({
       empresa_id: state.empresaId, proveedor_id: state.xmlProveedorId,
-      no_identificacion: pend.noId, variante_id: varianteId,
+      no_identificacion: pend.noId, variante_id: varianteId, piezas_por_unidad: piezas,
     }, { onConflict: 'proveedor_id,no_identificacion' }).then(({error})=>{ if(error) console.error(error); });
   }
 }
