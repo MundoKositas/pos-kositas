@@ -2150,6 +2150,7 @@
     </div>
 
     <div style="display:flex;gap:8px;margin-top:14px;position:sticky;bottom:-22px;background:#fff;padding:10px 0 10px;margin:14px -22px -22px;padding-left:22px;padding-right:22px;border-top:1px solid var(--borde);">
+      <button class="btn-gris" style="flex:none;" id="prod-duplicar" title="Crea un artículo nuevo a partir de este: conserva descripción, marca, línea, impuestos, precios, mín./máx. y foto; los códigos de barras quedan vacíos">Duplicar</button>
       <button class="btn-gris" style="flex:none;color:var(--rojo);border-color:var(--rojo);" id="prod-eliminar" title="Solo se puede borrar un producto que nunca se haya vendido, comprado o movido en inventario">Eliminar</button>
       <button class="btn-gris" style="flex:1;" id="prod-cancelar">Cancelar <span class="tecla">F9</span></button>
       <button class="btn-primario" style="flex:1;" id="prod-guardar">Guardar <span class="tecla">F10</span></button>
@@ -2463,7 +2464,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.55.006';
+const APP_VERSION = '1.55.007';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -5714,6 +5715,7 @@ function abrirProducto(varianteId){
   // producto") — el propio RPC decide si de verdad se puede borrar (nunca vendido/comprado/movido) o
   // si hay que avisar que solo se puede desactivar.
   $('prod-eliminar').style.display = p ? '' : 'none';
+  $('prod-duplicar').style.display = (p && tieneEdicionMenu('catalogo')) ? '' : 'none';
   $('prod-nombre').value = p?.nombreBase ?? p?.nombre ?? '';
   llenarSelectColores(p ? p.colorId : null, p);
   llenarSelectTallas(p ? p.tallaId : null);
@@ -5965,7 +5967,7 @@ function abrirNuevoColor(){
     renderCodigosBarra([{codigo:'', tipo:'individual', factor:1}]);
     $('prod-minimo').value = 0; $('prod-maximo').value = 0;
     $('prod-cant-inicial-campo').style.display = 'block'; $('prod-cant-inicial').value = 0; // color/talla nueva: sí lleva existencia inicial
-    $('prod-eliminar').style.display = 'none';
+    $('prod-eliminar').style.display = 'none'; $('prod-duplicar').style.display = 'none';
     $('prod-nav').style.display = 'none';
     $('tab-kardex').disabled = true;
     actualizarTituloProducto();
@@ -5974,6 +5976,34 @@ function abrirNuevoColor(){
   });
 }
 $('btn-agregar-color').addEventListener('click', abrirNuevoColor);
+
+// Duplicar: abre una copia del artículo como PRODUCTO NUEVO (descripción, marca, línea, unidad, impuestos,
+// precios, mín./máx. y foto se conservan; códigos de barras vacíos; existencia inicial 0). Hasta que se
+// pulse Guardar no se crea nada.
+function abrirDuplicado(){
+  const base = state.productos.find(x=>x.varianteId === state.varianteEditId);
+  if(!base) return;
+  manejarSalidaConCambios(()=>{
+    abrirProducto(base.varianteId);
+    state.varianteEditId = null; state.productoEditId = null;   // producto totalmente nuevo
+    state.costoActual = null;
+    llenarSelectColores(base.colorId || null, null);
+    llenarSelectTallas(base.tallaId || null);
+    renderColoresProducto(null);
+    $('prod-precio-propio').checked = false;
+    $('prod-nombre').value = (base.nombreBase || base.nombre) + ' (copia)';
+    renderCodigosBarra([{codigo:'', tipo:'individual', factor:1}]);
+    $('prod-cant-inicial-campo').style.display = 'block'; $('prod-cant-inicial').value = 0;
+    $('prod-eliminar').style.display = 'none'; $('prod-duplicar').style.display = 'none';
+    $('prod-nav').style.display = 'none';
+    $('tab-kardex').disabled = true;
+    extraCargar();
+    actualizarTituloProducto();
+    $('prod-nombre').focus(); $('prod-nombre').select();
+    state.formSnapshot = capturarEstadoFormulario();
+  });
+}
+$('prod-duplicar').addEventListener('click', abrirDuplicado);
 
 function capturarEstadoFormulario(){
   return JSON.stringify({
