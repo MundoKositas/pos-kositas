@@ -1243,6 +1243,7 @@
       <button type="button" class="tab-btn activo" data-cfgtab="marcas">Marcas</button>
       <button type="button" class="tab-btn" data-cfgtab="caracteristicas">Características</button>
       <button type="button" class="tab-btn" data-cfgtab="car_opciones">Opciones de características</button>
+      <button type="button" class="tab-btn" data-cfgtab="grupos_eq">Grupos equivalentes</button>
       <button type="button" class="tab-btn" data-cfgtab="categorias">Categorías</button>
       <button type="button" class="tab-btn" data-cfgtab="lineas">Líneas de artículo</button>
       <button type="button" class="tab-btn" data-cfgtab="unidades">Unidades de medida</button>
@@ -2099,6 +2100,7 @@
       </div>
       <div class="campo"><label>Días de entrega «sobre pedido» (catálogo a domicilio, cuando no hay existencia)</label><input type="number" step="1" min="0" id="prod-dias-pedido" value="3"></div>
       <div class="campo"><label>Pedir a proveedor en múltiplos de (piezas por caja o empaque; 1 = sin restricción)</label><input type="number" step="1" min="1" id="prod-multiplo" value="1"></div>
+      <div class="campo"><label>Grupo equivalente (marcas intercambiables, ej. «Atún en agua 140 g»: el mínimo, máximo y múltiplo del pedido se toman del grupo y se suma la existencia de todas las marcas)</label><select id="prod-grupo-eq"><option value="">Ninguno</option></select></div>
       <div class="campo" id="prod-cant-inicial-campo"><label>Existencia inicial</label><input type="number" step="1" min="0" id="prod-cant-inicial" value="0"></div>
       <div class="campo">
         <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="prod-inventariable" checked style="width:auto;"> Es inventariable (controla stock)</label>
@@ -2492,7 +2494,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.55.013';
+const APP_VERSION = '1.55.014';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -3380,7 +3382,7 @@ const MAPA_TAB_PRINCIPAL_A_CLAVE = {
 };
 const MAPA_CLITAB_A_CLAVE = { 'cli-panel-cxc': 'clientes.cxc' };
 const MAPA_CFGTAB_A_CLAVE = {
-  marcas: 'catalogos_base.marcas', colores: 'catalogos_base.marcas', tallas: 'catalogos_base.marcas', caracteristicas: 'catalogos_base.marcas', car_opciones: 'catalogos_base.marcas', categorias: 'catalogos_base.categorias', lineas: 'catalogos_base.lineas',
+  marcas: 'catalogos_base.marcas', colores: 'catalogos_base.marcas', tallas: 'catalogos_base.marcas', caracteristicas: 'catalogos_base.marcas', car_opciones: 'catalogos_base.marcas', grupos_eq: 'catalogos_base.marcas', categorias: 'catalogos_base.categorias', lineas: 'catalogos_base.lineas',
   unidades: 'catalogos_base.unidades', impuestos: 'catalogos_base.impuestos', formas_pago: 'catalogos_base.formas_pago',
   condiciones_pago: 'catalogos_base.condiciones_pago', proveedores: 'catalogos_base.proveedores',
   sucursales: 'catalogos_base.sucursales', cajas: 'catalogos_base.cajas', periodos: 'catalogos_base.periodos',
@@ -3899,6 +3901,7 @@ async function cargarCatalogosBase(){
   state.colores = colores || [];
   state.tallas = tallas || [];
   await recargarCaracteristicas();
+  await recargarGruposEq();
   state.condicionesPago = condicionesPago || [];
   state.formasPago = formasPago || [];
   state.formasPagoSat = formasPagoSat || [];
@@ -4115,7 +4118,7 @@ const SELECT_VARIANTE_CATALOGO = `
     id, nombre_variante, activo, precio_propio, color_id, talla_id, imagen_url,
     caracs:variante_caracteristicas(caracteristica_id, opcion_id),
     producto:productos!inner(id, empresa_id, proveedor_inicial_id, nombre, marca, marca_id, activo, activo_reparto, imagen_url, costo_ultima_compra,
-      linea_articulo_id, unidad_medida_id, clave_prod_serv_sat, caracteristicas, clave_pedido, inventariable, controla_lote, lleva_serie, favorito, dias_entrega_sobre_pedido, multiplo_pedido,
+      linea_articulo_id, unidad_medida_id, clave_prod_serv_sat, caracteristicas, clave_pedido, inventariable, controla_lote, lleva_serie, favorito, dias_entrega_sobre_pedido, multiplo_pedido, grupo_equivalencia_id,
       producto_impuestos(impuesto_id, impuestos(nombre, tasa))),
     precios:variante_precios(precio, lista_precio_id, porcentaje_margen_manual),
     stock:existencias(cantidad, minimo, maximo, almacen_id),
@@ -4136,7 +4139,7 @@ function mapearVarianteCatalogo(v){
       imagenUrl: v.producto.imagen_url || null,
       costo: v.producto.costo_ultima_compra,
       lineaArticuloId: v.producto.linea_articulo_id, unidadMedidaId: v.producto.unidad_medida_id,
-      claveSat: v.producto.clave_prod_serv_sat || '', caracteristicas: v.producto.caracteristicas || '', clavePedido: v.producto.clave_pedido || '', inventariable: v.producto.inventariable, controlaLote: !!v.producto.controla_lote, llevaSerie: !!v.producto.lleva_serie, favorito: !!v.producto.favorito, diasSobrePedido: v.producto.dias_entrega_sobre_pedido ?? 3, multiploPedido: v.producto.multiplo_pedido || 1,
+      claveSat: v.producto.clave_prod_serv_sat || '', caracteristicas: v.producto.caracteristicas || '', clavePedido: v.producto.clave_pedido || '', inventariable: v.producto.inventariable, controlaLote: !!v.producto.controla_lote, llevaSerie: !!v.producto.lleva_serie, favorito: !!v.producto.favorito, diasSobrePedido: v.producto.dias_entrega_sobre_pedido ?? 3, multiploPedido: v.producto.multiplo_pedido || 1, grupoEqId: v.producto.grupo_equivalencia_id || null,
       impuestos: (v.producto.producto_impuestos||[]).map(pi=>({
         impuestoId: pi.impuesto_id, nombre: pi.impuestos?.nombre || 'Impuesto', tasa: Number(pi.impuestos?.tasa)||0,
       })),
@@ -5008,14 +5011,16 @@ function renderCatalogo(){
   $('cat-pagina-siguiente').disabled = state.catalogoPagina >= totalPaginas;
 
   $('cat-vacio').style.display = items.length ? 'none' : 'block';
+  const geqResumen = gruposEqResumen();
   $('cat-tabla-body').innerHTML = pagina.map(p=>{
     const precioPub = listaPublica ? p.precios.find(pr=>pr.listaPrecioId===listaPublica.id) : null;
     const tasaProducto = tasaTotalProducto(p);
     const costoMostrado = p.costo!=null ? (conImpuestos ? redondear2(p.costo*(1+tasaProducto)) : p.costo) : null;
     const precioMostrado = precioPub ? (conImpuestos ? redondear2(precioPub.precio*(1+tasaProducto)) : precioPub.precio) : null;
     const precioTxt = precioMostrado==null ? '—' : (conImpuestos ? money(precioMostrado) : '$' + fmtPrecioSin(precioMostrado));
-    const bajoMinimo = p.inventariable && Number(p.stock) <= Number(p.minimo) && Number(p.maximo) > 0;
-    const estadoTag = !p.activo ? '<span class="tag tag-off">Inactivo</span>' : (bajoMinimo ? '<span class="tag tag-bajo">Bajo mínimo</span>' : '<span class="tag tag-ok">Activo</span>');
+    const geqR = p.grupoEqId ? geqResumen.get(p.grupoEqId) : null;
+    const bajoMinimo = geqR ? (p.inventariable && geqR.stock <= Number(geqR.g.minimo)) : (p.inventariable && Number(p.stock) <= Number(p.minimo) && Number(p.maximo) > 0);
+    const estadoTag = !p.activo ? '<span class="tag tag-off">Inactivo</span>' : (bajoMinimo ? `<span class="tag tag-bajo" ${geqR?`title="Grupo «${rpEsc(geqR.g.nombre)}»: ${geqR.stock} de mínimo ${geqR.g.minimo}"`:''}>Bajo mínimo${geqR?' (grupo)':''}</span>` : '<span class="tag tag-ok">Activo</span>');
     const impuestosTxt = p.impuestos.map(i=>i.nombre).join(', ') || '—';
     const nombreCelda = `${p.imagenUrl?`<img src="${p.imagenUrl}" alt="" style="width:26px;height:26px;object-fit:cover;border-radius:4px;vertical-align:middle;margin-right:6px;">`:''}${p.nombre}${p.codigoPrincipal?` <span class="nota">(${p.codigoPrincipal})</span>`:''}`;
     return `<tr class="fila-clic" data-variante="${p.varianteId}">
@@ -5283,7 +5288,9 @@ function datosReporteResurtido(){
   // Un artículo CON una o más temporadas asociadas solo se sugiere resurtir mientras hoy caiga dentro
   // del rango de fechas de AL MENOS UNA de ellas (puede tener varias, ej. San Valentín y Día de las
   // Madres) — fuera de esas fechas, aunque esté bajo su punto de reorden, no aparece aquí.
+  const geqRep = gruposEqResumen();
   const items = itemsFiltradosCatalogo().filter(p=>{
+    if(p.grupoEqId && geqRep.has(p.grupoEqId)) return false; // se reporta como grupo
     if(!(p.activo && p.inventariable && Number(p.maximo) > 0 && Number(p.stock) <= Number(p.minimo))) return false;
     const temporadas = temporadasDeVariante(p.varianteId);
     if(!temporadas.length) return true;
@@ -5306,6 +5313,23 @@ function datosReporteResurtido(){
       cantidadReorden, totalReorden, cantidadMaximo, totalMaximo,
       temporada: nombresTemporadas || '—',
     };
+  });
+  // Grupos equivalentes (solo los que tienen algún artículo dentro del filtro actual).
+  const idsFiltrados = new Set(itemsFiltradosCatalogo().map(p=>p.productoId));
+  geqRep.forEach(r=>{
+    const { g, miembros, stock } = r;
+    if(!miembros.length || stock > Number(g.minimo) || !miembros.some(p=>idsFiltrados.has(p.productoId))) return;
+    const costos = miembros.map(p=>p.costo!=null ? (conImpuestos ? redondear2(p.costo*(1+tasaTotalProducto(p))) : Number(p.costo)) : null).filter(c=>c!=null && c>0);
+    const costo = costos.length ? Math.min(...costos) : 0;
+    const cantidadReorden = Math.max(0, Number(g.minimo) - stock), cantidadMaximo = Math.max(0, Number(g.maximo) - stock);
+    const desglose = miembros.slice().sort((a,b)=>(a.marca||'').localeCompare(b.marca||'','es')).map(p=>`${p.marca || p.nombre} ${Number(p.stock)||0}`).join(' · ');
+    filas.push({
+      lineaNombre: 'Grupos equivalentes', categoriaNombre: 'Grupos equivalentes',
+      producto: `${g.nombre} (${desglose})`, marca: 'Varias',
+      stock, puntoReorden: Number(g.minimo), costo,
+      cantidadReorden, totalReorden: redondear2(cantidadReorden*costo), cantidadMaximo, totalMaximo: redondear2(cantidadMaximo*costo),
+      temporada: '—',
+    });
   });
   const grupos = agruparPorCategoriaLinea(filas);
   const encabezados = [
@@ -5375,7 +5399,9 @@ function pvFilas(){
   const conImp = $('pv-con-impuestos').checked, modo = $('pv-base').value, filtro = $('pv-filtro-proveedor').value;
   const palabras = pvNorm($('pv-buscar').value).split(/\s+/).filter(Boolean);
   const filas = [];
+  const geq = gruposEqResumen();
   state.productos.forEach(p=>{
+    if(p.grupoEqId && geq.has(p.grupoEqId)) return; // los artículos de un grupo se piden como grupo (abajo)
     if(!(p.activo && p.inventariable && Number(p.maximo) > 0 && Number(p.stock) <= Number(p.minimo))) return;
     const temporadas = temporadasDeVariante(p.varianteId);
     if(temporadas.length && !temporadas.some(t=>t.activo && temporadaVigenteHoy(t))) return;
@@ -5401,6 +5427,36 @@ function pvFilas(){
       cantMaximo, totalMaximo: redondear2(cantMaximo*costo), cantPedir, totalPedir: redondear2(cantPedir*costo),
       incluido: !pv.excl.has(p.varianteId),
       temporada: temporadas.map(t=>t.nombre).join(', ') || '—',
+    });
+  });
+  // Grupos equivalentes: un renglón por grupo con la existencia sumada de todas sus marcas.
+  geq.forEach(r=>{
+    const { g, miembros, stock } = r;
+    if(!miembros.length || stock > Number(g.minimo)) return;
+    const llave = 'g:' + g.id;
+    if(palabras.length){
+      const txt = pvNorm(g.nombre) + ' ' + miembros.map(p=>pvNorm(p.nombre)+' '+pvNorm(p.marca)+' '+p.codigos.map(c=>pvNorm(c.codigo)).join(' ')).join(' ');
+      if(!palabras.every(w=>txt.includes(w))) return;
+    }
+    const conProv = miembros.map(p=>({ p, prov: pvProveedorDe(p) })).find(x=>x.prov.id);
+    const prov = conProv ? conProv.prov : { id: null, origen: '—' };
+    if(filtro === '__sin' && prov.id) return;
+    if(filtro && filtro !== '__sin' && prov.id !== filtro) return;
+    const costos = miembros.map(p=>p.costo!=null ? (conImp ? redondear2(p.costo*(1+tasaTotalProducto(p))) : Number(p.costo)) : null).filter(c=>c!=null && c>0);
+    const costo = costos.length ? Math.min(...costos) : 0;
+    const minimo = Number(g.minimo), maximo = Number(g.maximo);
+    const cantReorden = Math.max(0, minimo - stock), cantMaximo = Math.max(0, maximo - stock);
+    const mult = Math.max(1, Number(g.multiplo_pedido) || 1);
+    const cantSugerida = Math.floor((modo === 'maximo' ? cantMaximo : cantReorden) / mult) * mult;
+    if(cantSugerida === 0 && !pv.cant.has(llave)) return;
+    const cantPedir = pv.cant.has(llave) ? pv.cant.get(llave) : cantSugerida;
+    const desglose = miembros.slice().sort((a,b)=>(a.marca||'').localeCompare(b.marca||'','es')).map(p=>`${p.marca || p.nombre} ${Number(p.stock)||0}`).join(' · ');
+    filas.push({
+      varianteId: llave, productoId: miembros[0].productoId, provId: prov.id, origen: prov.id ? prov.origen : '—',
+      nombre: `${g.nombre} (grupo: ${desglose})`, producto: g.nombre, marca: desglose,
+      stock, minimo, maximo, mult, costo, cantReorden, totalReorden: redondear2(cantReorden*costo),
+      cantMaximo, totalMaximo: redondear2(cantMaximo*costo), cantPedir, totalPedir: redondear2(cantPedir*costo),
+      incluido: !pv.excl.has(llave), temporada: '—',
     });
   });
   return filas;
@@ -5706,6 +5762,28 @@ $('btn-agregar-codigo').addEventListener('click', ()=>{
 
 // ---------- CARACTERÍSTICAS DE VARIANTES (Color, Talla, Sabor, Figura…) — hasta 3 por variante ----------
 state.carCaracteristicas = []; state.carOpciones = []; state.carFilas = [];
+// ---- Grupos equivalentes (artículos genéricos: varias marcas que se surten indistintamente) ----
+async function recargarGruposEq(){
+  const { data } = await sb.from('grupos_equivalencia').select('*').eq('empresa_id', state.empresaId).order('nombre');
+  state.gruposEq = data || [];
+  const sel = $('prod-grupo-eq');
+  if(sel){
+    const previo = sel.value;
+    sel.innerHTML = '<option value="">Ninguno</option>' + state.gruposEq.filter(g=>g.activo).map(g=>`<option value="${g.id}">${rpEsc(g.nombre)}</option>`).join('');
+    sel.value = [...sel.options].some(o=>o.value===previo) ? previo : '';
+  }
+}
+// Resumen por grupo vigente (activo y con máximo > 0): existencia sumada de TODAS sus marcas.
+function gruposEqResumen(){
+  const m = new Map();
+  (state.gruposEq||[]).forEach(g=>{ if(g.activo && Number(g.maximo) > 0) m.set(g.id, { g, miembros: [], stock: 0 }); });
+  state.productos.forEach(p=>{
+    if(!p.grupoEqId || !p.activo || !p.inventariable) return;
+    const r = m.get(p.grupoEqId); if(!r) return;
+    r.miembros.push(p); r.stock += Number(p.stock) || 0;
+  });
+  return m;
+}
 async function recargarCaracteristicas(){
   const [{ data: ks }, { data: os }] = await Promise.all([
     sb.from('caracteristicas').select('*').eq('empresa_id', state.empresaId).order('orden').order('nombre'),
@@ -5971,6 +6049,7 @@ function abrirProducto(varianteId){
   $('prod-minimo').value = p?.minimo ?? 0;
   $('prod-dias-pedido').value = p?.diasSobrePedido ?? 3;
   $('prod-multiplo').value = p?.multiploPedido ?? 1;
+  $('prod-grupo-eq').value = p?.grupoEqId || '';
   $('prod-maximo').value = p?.maximo ?? 0;
   $('prod-inventariable').checked = p ? !!p.inventariable : true;
   $('prod-activo').checked = p ? !!p.activo : true;
@@ -6562,7 +6641,7 @@ async function guardarProducto(){
       if(vf?.producto_id) await sb.from('variantes').update({ imagen_url: state.varImgNueva || null }).eq('producto_id', vf.producto_id).eq('color_id', colorSel);
     } }
   { const { data: vv } = await sb.from('variantes').select('producto_id').eq('id', data).maybeSingle();
-    if(vv?.producto_id){ const { error: eL } = await sb.from('productos').update({ caracteristicas: $('prod-caracteristicas').value.trim() || null, clave_pedido: $('prod-clave-pedido').value.trim() || null, controla_lote: $('prod-controla-lote').checked, lleva_serie: $('prod-lleva-serie').checked, favorito: $('prod-favorito').checked, dias_entrega_sobre_pedido: Math.max(0, parseInt($('prod-dias-pedido').value,10)||0), multiplo_pedido: Math.max(1, parseInt($('prod-multiplo').value,10)||1) }).eq('id', vv.producto_id); if(eL) console.error(eL); } }
+    if(vv?.producto_id){ const { error: eL } = await sb.from('productos').update({ caracteristicas: $('prod-caracteristicas').value.trim() || null, clave_pedido: $('prod-clave-pedido').value.trim() || null, controla_lote: $('prod-controla-lote').checked, lleva_serie: $('prod-lleva-serie').checked, favorito: $('prod-favorito').checked, dias_entrega_sobre_pedido: Math.max(0, parseInt($('prod-dias-pedido').value,10)||0), multiplo_pedido: Math.max(1, parseInt($('prod-multiplo').value,10)||1), grupo_equivalencia_id: $('prod-grupo-eq').value || null }).eq('id', vv.producto_id); if(eL) console.error(eL); } }
   { const { data: vp } = await sb.from('variantes').select('producto_id').eq('id', data).maybeSingle();
     await recargarProductoPuntual(vp?.producto_id || null); }
   // El snapshot se actualiza para que formTieneCambios() ya no detecte estos cambios como pendientes
@@ -9795,6 +9874,20 @@ const CATALOGOS_SIMPLES = {
       { label:'Opción', valor:r=>r.nombre },
     ],
   },
+  grupos_eq: {
+    tabla: 'grupos_equivalencia', tituloPlural: 'Grupos equivalentes', tituloSingular: 'grupo equivalente',
+    campos: [
+      { id:'nombre', label:'Nombre del grupo (ej. Atún en agua 140 g)', tipo:'texto', requerido:true },
+      { id:'minimo', label:'Mínimo del grupo (suma de todas las marcas; al llegar a él se sugiere pedir)', tipo:'numero', requerido:true },
+      { id:'maximo', label:'Máximo del grupo', tipo:'numero', requerido:true },
+      { id:'multiplo_pedido', label:'Pedir en múltiplos de (piezas por caja o empaque; 1 = sin restricción)', tipo:'numero', requerido:true },
+    ],
+    tieneActivo: true, orden: 'nombre',
+    columnas: [
+      { label:'Grupo', valor:r=>r.nombre }, { label:'Mínimo', valor:r=>r.minimo }, { label:'Máximo', valor:r=>r.maximo }, { label:'Múltiplo', valor:r=>r.multiplo_pedido },
+      { label:'Artículos', valor:r=>new Set(state.productos.filter(p=>p.grupoEqId===r.id).map(p=>p.productoId)).size },
+    ],
+  },
   colores: {
     tabla: 'colores', tituloPlural: 'Colores', tituloSingular: 'color',
     campos: [{ id:'nombre', label:'Nombre del color', tipo:'texto', requerido:true }],
@@ -10029,6 +10122,7 @@ async function recargarTallas(){
 async function cargarYRenderCatalogoSimple(key){
   const cfg = CATALOGOS_SIMPLES[key];
   if(key === 'caracteristicas' || key === 'car_opciones') await recargarCaracteristicas();
+  if(key === 'grupos_eq') await recargarGruposEq();
   let q = sb.from(cfg.tabla).select('*');
   if(!cfg.global && !cfg.omitirEmpresaId) q = q.eq('empresa_id', state.empresaId); // solo la empresa activa
   q = cfg.ordenes ? cfg.ordenes.reduce((qq, c)=>qq.order(c, { ascending: true }), q)
@@ -10301,6 +10395,7 @@ $('cfg-modal-guardar').addEventListener('click', async ()=>{
   // Inventario), se refresca también esa copia para que se vea al toque sin salir y volver a entrar.
   if(key === 'tallas') await recargarTallas();
   if(key === 'caracteristicas' || key === 'car_opciones'){ await recargarCaracteristicas(); await cargarYRenderCatalogoSimple(key); }
+  if(key === 'grupos_eq') await recargarGruposEq();
   if(key === 'colores'){
     const { data: colores } = await sb.from('colores').select('*').eq('empresa_id', state.empresaId).eq('activo', true).order('nombre');
     state.colores = colores || [];
