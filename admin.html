@@ -1241,8 +1241,8 @@
   <div class="tab-panel" id="tab-catalogos-base" style="display:none;">
     <div class="tabs" id="cfg-tabs" style="margin-bottom:14px;">
       <button type="button" class="tab-btn activo" data-cfgtab="marcas">Marcas</button>
-      <button type="button" class="tab-btn" data-cfgtab="colores">Colores</button>
-      <button type="button" class="tab-btn" data-cfgtab="tallas">Tallas</button>
+      <button type="button" class="tab-btn" data-cfgtab="caracteristicas">Características</button>
+      <button type="button" class="tab-btn" data-cfgtab="car_opciones">Opciones de características</button>
       <button type="button" class="tab-btn" data-cfgtab="categorias">Categorías</button>
       <button type="button" class="tab-btn" data-cfgtab="lineas">Líneas de artículo</button>
       <button type="button" class="tab-btn" data-cfgtab="unidades">Unidades de medida</button>
@@ -1412,6 +1412,17 @@
     <div class="tabla-scroll"><table style="width:100%;font-size:.9rem;"><thead><tr><th></th><th style="text-align:left;">Talla</th><th class="num">Existencia inicial</th><th>Código de barras (opcional)</th></tr></thead><tbody id="mt-body"></tbody></table></div>
     <div id="mt-error"></div>
     <div class="fila" style="gap:8px;margin-top:12px;"><button type="button" class="btn-gris" style="flex:1;" id="mt-cancelar">Cancelar</button><button type="button" class="btn-primario" style="flex:1;" id="mt-guardar">Agregar tallas</button></div>
+  </div>
+</div>
+<div class="modal-fondo" id="modal-car-gen" style="z-index:130;">
+  <div class="modal" style="max-width:780px;width:96vw;max-height:92vh;overflow:auto;">
+    <h2 style="margin:0 0 4px;" id="cg-titulo">Generar combinaciones</h2>
+    <p class="nota" id="cg-nota" style="margin:0 0 10px;"></p>
+    <div id="cg-ejes"></div>
+    <button type="button" class="btn-secundario" id="cg-agregar-eje" style="margin:6px 0 10px;">+ Agregar característica</button>
+    <div class="tabla-scroll"><table style="width:100%;font-size:.9rem;"><thead><tr><th></th><th style="text-align:left;">Combinación</th><th class="num">Existencia inicial</th><th>Código de barras (opcional)</th></tr></thead><tbody id="cg-body"></tbody></table></div>
+    <div id="cg-error"></div>
+    <div class="fila" style="gap:8px;margin-top:12px;"><button type="button" class="btn-gris" style="flex:1;" id="cg-cancelar">Cancelar</button><button type="button" class="btn-primario" style="flex:1;" id="cg-guardar">Crear variantes</button></div>
   </div>
 </div>
 <div class="modal-fondo" id="modal-cierre">
@@ -2016,6 +2027,7 @@
 
     <div class="tabs" id="prod-tabs" style="margin-bottom:6px;">
       <button type="button" class="tab-btn activo" data-prodtab="prod-panel-datos">Datos</button>
+      <button type="button" class="tab-btn" data-prodtab="prod-panel-car" id="tab-car">Características</button>
       <button type="button" class="tab-btn" data-prodtab="prod-panel-kardex" id="tab-kardex">Kardex</button>
     </div>
 
@@ -2050,31 +2062,9 @@
           <div id="prod-marca-nueva-error"></div>
         </div>
       </div>
-      <div class="campo" id="prod-color-campo">
-        <label>Color <span class="nota" style="font-weight:400;">(opcional — «Sin color» si el artículo no tiene colores)</span></label>
+      <div style="display:none;" aria-hidden="true">
         <select id="prod-nombre-variante"></select>
-        <p class="nota" style="margin:4px 0 0;">Los colores salen del catálogo (Catálogos base → Colores). Un color que ya tiene este artículo no vuelve a aparecer en la lista.</p>
-        <div id="prod-talla-campo" style="display:none;margin-top:10px;">
-          <label>Talla <span class="nota" style="font-weight:400;">(opcional — ropa y calzado; cada color y talla lleva su propia existencia y código)</span></label>
-          <select id="prod-talla"></select>
-          <p class="nota" style="margin:4px 0 0;">Las tallas salen de Catálogos base → Tallas. Para dar de alta varias tallas de un color de una vez, guarda el artículo y usa «Agregar tallas».</p>
-        </div>
-        <label id="prod-precio-propio-wrap" style="display:none;align-items:center;gap:8px;margin-top:6px;"><input type="checkbox" id="prod-precio-propio" style="width:auto;"> Este color tiene precio propio (no se actualiza cuando cambia el precio de los demás colores)</label>
-        <div id="prod-foto-var-wrap" style="display:none;margin-top:10px;">
-          <label>Foto de este modelo/color <span class="nota" style="font-weight:400;">(opcional — se ve en la tienda en línea al elegir esta opción y en la ventana de selección del POS)</span></label>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <img id="prod-foto-var-preview" src="" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--borde);display:none;">
-            <input type="file" accept="image/*" id="prod-foto-var-archivo">
-            <button type="button" class="btn-gris" id="prod-foto-var-quitar" style="display:none;padding:2px 8px;">Quitar foto</button>
-          </div>
-          <p class="nota" id="prod-foto-var-estado" style="margin:4px 0 0;"></p>
-        </div>
-        <div id="prod-colores-seccion" style="display:none;margin-top:10px;">
-          <p class="nota" style="margin:0 0 6px;">Colores y tallas de este artículo — cada combinación lleva su propia existencia, movimientos y código de barras. El precio se captura una sola vez y aplica a todos (salvo los que tengan precio propio).</p>
-          <div id="prod-colores-lista"></div>
-        </div>
-        <button type="button" class="btn-secundario" id="btn-agregar-color" style="display:none;margin-top:8px;">+ Agregar color</button>
-        <button type="button" class="btn-secundario" id="btn-agregar-tallas" style="display:none;margin-top:8px;">+ Agregar tallas a este color</button>
+        <div id="prod-talla-campo"><select id="prod-talla"></select></div>
       </div>
       <div class="grid-2">
         <div class="campo"><label>Categoría</label><select id="prod-categoria"></select></div>
@@ -2133,6 +2123,33 @@
         <label style="display:flex;align-items:center;gap:8px;margin-top:6px;"><input type="checkbox" id="prod-lleva-serie" style="width:auto;"> Lleva número de serie (electrónica)</label>
         <label style="display:flex;align-items:center;gap:8px;margin-top:6px;"><input type="checkbox" id="prod-favorito" style="width:auto;"> ⭐ Favorito (sale primero en el POS visual)</label>
         <p class="nota" style="margin:2px 0 0 26px;">Al comprar se captura un número de serie por pieza; al vender, la caja elige cuál sale.</p>
+      </div>
+    </div>
+
+    <div id="prod-panel-car" style="display:none;">
+      <h3 class="seccion">Características de esta variante</h3>
+      <p class="nota" style="margin:0 0 8px;">Elige la característica (Color, Talla, Sabor, Figura…) y luego su opción del catálogo — hasta 3 por variante. Cada variante lleva su propio código de barras, existencia, mínimo y máximo, y se trata como un producto en los reportes. Si varias variantes del mismo artículo comparten código de barras, el POS preguntará cuál se vende. Los catálogos se administran en Catálogos base → Características.</p>
+      <div id="prod-car-filas"></div>
+      <button type="button" class="btn-secundario" id="btn-car-agregar">+ Agregar característica</button>
+      <div id="prod-car-error"></div>
+      <label id="prod-precio-propio-wrap" style="display:none;align-items:center;gap:8px;margin-top:10px;"><input type="checkbox" id="prod-precio-propio" style="width:auto;"> Esta variante tiene precio propio (no se actualiza cuando cambia el precio de las demás variantes)</label>
+      <div id="prod-foto-var-wrap" style="display:none;margin-top:10px;">
+        <label>Foto de esta variante <span class="nota" style="font-weight:400;">(opcional — se ve en la tienda en línea al elegir esta opción y en la ventana de selección del POS)</span></label>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <img id="prod-foto-var-preview" src="" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--borde);display:none;">
+          <input type="file" accept="image/*" id="prod-foto-var-archivo">
+          <button type="button" class="btn-gris" id="prod-foto-var-quitar" style="display:none;padding:2px 8px;">Quitar foto</button>
+        </div>
+        <p class="nota" id="prod-foto-var-estado" style="margin:4px 0 0;"></p>
+      </div>
+      <div id="prod-colores-seccion" style="display:none;margin-top:12px;">
+        <p class="nota" style="margin:0 0 6px;">Variantes de este artículo — cada combinación lleva su propia existencia, movimientos y código de barras. El precio se captura una sola vez y aplica a todas (salvo las que tengan precio propio).</p>
+        <div id="prod-colores-lista"></div>
+      </div>
+      <div class="fila" style="gap:8px;flex-wrap:wrap;margin-top:10px;">
+        <button type="button" class="btn-secundario" id="btn-agregar-color" style="display:none;">+ Nueva variante</button>
+        <button type="button" class="btn-secundario" id="btn-car-generar" style="display:none;">Generar combinaciones…</button>
+        <button type="button" class="btn-secundario" id="btn-agregar-tallas" style="display:none;">+ Agregar tallas a este color</button>
       </div>
     </div>
 
@@ -2469,7 +2486,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.55.008';
+const APP_VERSION = '1.55.009';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -3357,7 +3374,7 @@ const MAPA_TAB_PRINCIPAL_A_CLAVE = {
 };
 const MAPA_CLITAB_A_CLAVE = { 'cli-panel-cxc': 'clientes.cxc' };
 const MAPA_CFGTAB_A_CLAVE = {
-  marcas: 'catalogos_base.marcas', colores: 'catalogos_base.marcas', tallas: 'catalogos_base.marcas', categorias: 'catalogos_base.categorias', lineas: 'catalogos_base.lineas',
+  marcas: 'catalogos_base.marcas', colores: 'catalogos_base.marcas', tallas: 'catalogos_base.marcas', caracteristicas: 'catalogos_base.marcas', car_opciones: 'catalogos_base.marcas', categorias: 'catalogos_base.categorias', lineas: 'catalogos_base.lineas',
   unidades: 'catalogos_base.unidades', impuestos: 'catalogos_base.impuestos', formas_pago: 'catalogos_base.formas_pago',
   condiciones_pago: 'catalogos_base.condiciones_pago', proveedores: 'catalogos_base.proveedores',
   sucursales: 'catalogos_base.sucursales', cajas: 'catalogos_base.cajas', periodos: 'catalogos_base.periodos',
@@ -3842,8 +3859,9 @@ document.querySelectorAll('#prod-tabs .tab-btn').forEach(btn=>{
     if(btn.disabled) return;
     document.querySelectorAll('#prod-tabs .tab-btn').forEach(b=>b.classList.remove('activo'));
     btn.classList.add('activo');
-    const esKardex = btn.dataset.prodtab === 'prod-panel-kardex';
-    $('prod-panel-datos').style.display = esKardex ? 'none' : 'block';
+    const t = btn.dataset.prodtab, esKardex = t === 'prod-panel-kardex';
+    $('prod-panel-datos').style.display = t === 'prod-panel-datos' ? 'block' : 'none';
+    $('prod-panel-car').style.display = t === 'prod-panel-car' ? 'block' : 'none';
     $('prod-panel-kardex').style.display = esKardex ? 'block' : 'none';
     if(esKardex) cargarKardex();
   });
@@ -3874,6 +3892,7 @@ async function cargarCatalogosBase(){
   state.marcas = marcas || [];
   state.colores = colores || [];
   state.tallas = tallas || [];
+  await recargarCaracteristicas();
   state.condicionesPago = condicionesPago || [];
   state.formasPago = formasPago || [];
   state.formasPagoSat = formasPagoSat || [];
@@ -4088,6 +4107,7 @@ async function leerTodo(armar){
 }
 const SELECT_VARIANTE_CATALOGO = `
     id, nombre_variante, activo, precio_propio, color_id, talla_id, imagen_url,
+    caracs:variante_caracteristicas(caracteristica_id, opcion_id),
     producto:productos!inner(id, empresa_id, proveedor_inicial_id, nombre, marca, marca_id, activo, activo_reparto, imagen_url, costo_ultima_compra,
       linea_articulo_id, unidad_medida_id, clave_prod_serv_sat, caracteristicas, clave_pedido, inventariable, controla_lote, lleva_serie, favorito, dias_entrega_sobre_pedido, multiplo_pedido,
       producto_impuestos(impuesto_id, impuestos(nombre, tasa))),
@@ -4100,7 +4120,7 @@ function mapearVarianteCatalogo(v){
     const codigos = (v.codigos||[]).map(c=>({codigo: c.codigo, tipo: c.tipo, factor: c.factor_unidades_base}));
     return {
       varianteId: v.id, nombreVariante: v.nombre_variante, activoVariante: v.activo,
-      precioPropio: !!v.precio_propio, colorId: v.color_id || null, tallaId: v.talla_id || null, imagenVariante: v.imagen_url || null,
+      precioPropio: !!v.precio_propio, colorId: v.color_id || null, tallaId: v.talla_id || null, imagenVariante: v.imagen_url || null, caracs: v.caracs || [],
       // Colores: "nombre" es lo que se ve en listas/búsquedas (Producto — Color); "nombreBase" es el
       // nombre real del artículo, el que se edita en el formulario.
       proveedorInicialId: v.producto.proveedor_inicial_id || null,
@@ -5667,10 +5687,191 @@ $('btn-agregar-codigo').addEventListener('click', ()=>{
   renderCodigosBarra(filas);
 });
 
+// ---------- CARACTERÍSTICAS DE VARIANTES (Color, Talla, Sabor, Figura…) — hasta 3 por variante ----------
+state.carCaracteristicas = []; state.carOpciones = []; state.carFilas = [];
+async function recargarCaracteristicas(){
+  const [{ data: ks }, { data: os }] = await Promise.all([
+    sb.from('caracteristicas').select('*').eq('empresa_id', state.empresaId).order('orden').order('nombre'),
+    sb.from('caracteristica_opciones').select('*').eq('empresa_id', state.empresaId).order('orden').order('creado_en'),
+  ]);
+  state.carCaracteristicas = ks || []; state.carOpciones = os || [];
+}
+function carEsc(t){ return String(t==null?'':t).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function carActivas(){ return (state.carCaracteristicas||[]).filter(k=>k.activo); }
+function carNombre(carId){ return (state.carCaracteristicas||[]).find(k=>k.id===carId)?.nombre || ''; }
+function carOpcionesDe(carId){ return (state.carOpciones||[]).filter(o=>o.caracteristica_id===carId); }
+function carEtiquetaOpcion(o){ return o.nombre + (o.grupo ? ` (${o.grupo})` : ''); }
+function carOrdenDe(carId){ return (state.carCaracteristicas||[]).find(k=>k.id===carId)?.orden ?? 99; }
+function carFilasOrdenadas(){ return state.carFilas.filter(f=>f.carId && f.opcionId).slice().sort((a,b)=> carOrdenDe(a.carId) - carOrdenDe(b.carId)); }
+function leerCaracteristicasForm(){ return carFilasOrdenadas().map(f=>f.opcionId); }
+function carNombresForm(){ return carFilasOrdenadas().map(f=> (state.carOpciones.find(o=>o.id===f.opcionId)?.nombre) || '').filter(Boolean); }
+function opcionColorForm(){ const f = carFilasOrdenadas().find(f=>carNombre(f.carId).toLowerCase()==='color'); return f ? f.opcionId : null; }
+function cargarFilasCaracteristicas(p){
+  state.carFilas = (p?.caracs || []).map(c=>({ carId: c.caracteristica_id, opcionId: c.opcion_id }))
+    .sort((a,b)=> carOrdenDe(a.carId) - carOrdenDe(b.carId));
+  renderCarFilas();
+}
+function renderCarFilas(){
+  const cont = $('prod-car-filas'); if(!cont) return;
+  const usadas = new Set(state.carFilas.map(f=>f.carId));
+  const puedeEditarCat = tieneEdicionMenu('catalogo');
+  cont.innerHTML = state.carFilas.length ? state.carFilas.map((f,i)=>{
+    const cars = carActivas().filter(k=>k.id===f.carId || !usadas.has(k.id));
+    const opts = carOpcionesDe(f.carId).filter(o=>o.activo || o.id===f.opcionId);
+    return `<div class="fila" style="gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px;">
+      <div class="campo" style="margin:0;min-width:170px;"><label>Característica</label>
+        <select class="car-sel-k" data-i="${i}"><option value="">(elegir…)</option>${cars.map(k=>`<option value="${k.id}" ${k.id===f.carId?'selected':''}>${carEsc(k.nombre)}</option>`).join('')}</select></div>
+      <div class="campo" style="margin:0;min-width:210px;"><label>Opción</label>
+        <select class="car-sel-o" data-i="${i}" ${f.carId?'':'disabled'}><option value="">(elegir…)</option>${opts.map(o=>`<option value="${o.id}" ${o.id===f.opcionId?'selected':''}>${carEsc(carEtiquetaOpcion(o))}${o.activo?'':' (inactiva)'}</option>`).join('')}</select></div>
+      ${f.carId && puedeEditarCat ? `<button type="button" class="btn-gris car-nueva" data-i="${i}" style="padding:4px 10px;">+ Nueva opción</button>` : ''}
+      <button type="button" class="btn-gris car-quitar" data-i="${i}" style="padding:4px 10px;">Quitar</button>
+    </div>`;
+  }).join('') : '<p class="nota" style="margin:0 0 8px;">Esta variante no tiene características (artículo único). Agrega una si el artículo viene en colores, tallas, sabores, figuras…</p>';
+  const quedan = carActivas().some(k=>!usadas.has(k.id));
+  $('btn-car-agregar').style.display = (state.carFilas.length < 3 && quedan) ? '' : 'none';
+}
+$('btn-car-agregar').addEventListener('click', ()=>{
+  if(state.carFilas.length >= 3) return;
+  state.carFilas.push({ carId: '', opcionId: '' }); renderCarFilas(); actualizarTituloProducto();
+});
+$('prod-car-filas').addEventListener('change', (e)=>{
+  const i = Number(e.target.dataset.i); const f = state.carFilas[i]; if(!f) return;
+  if(e.target.classList.contains('car-sel-k')){ f.carId = e.target.value; f.opcionId = ''; }
+  else if(e.target.classList.contains('car-sel-o')){ f.opcionId = e.target.value; }
+  renderCarFilas(); actualizarTituloProducto();
+});
+$('prod-car-filas').addEventListener('click', async (e)=>{
+  const q = e.target.closest('.car-quitar'), n = e.target.closest('.car-nueva');
+  if(q){ state.carFilas.splice(Number(q.dataset.i), 1); renderCarFilas(); actualizarTituloProducto(); return; }
+  if(n){
+    const f = state.carFilas[Number(n.dataset.i)]; if(!f || !f.carId) return;
+    const nombre = (prompt(`Nueva opción de «${carNombre(f.carId)}» (ej. Fresa, Mickey, M…):`) || '').trim();
+    if(!nombre) return;
+    const existente = carOpcionesDe(f.carId).find(o=>o.nombre.toLowerCase()===nombre.toLowerCase());
+    if(existente){ f.opcionId = existente.id; renderCarFilas(); actualizarTituloProducto(); return; }
+    const orden = carOpcionesDe(f.carId).reduce((m,o)=>Math.max(m, Number(o.orden)||0), 0) + 1;
+    const { data, error } = await sb.from('caracteristica_opciones').insert({ empresa_id: state.empresaId, caracteristica_id: f.carId, nombre, orden, activo: true }).select().single();
+    if(error){ $('prod-car-error').innerHTML = `<div class="msg-error">${carEsc(error.message)}</div>`; return; }
+    $('prod-car-error').innerHTML = '';
+    state.carOpciones.push(data); f.opcionId = data.id; renderCarFilas(); actualizarTituloProducto();
+  }
+});
+
+// ---- Generar combinaciones (hasta 3 características) a partir de la variante abierta ----
+state.cgEjes = []; state.cgDatos = new Map(); state.cgBase = null;
+function cgClave(ids){ return ids.slice().sort().join('|'); }
+function cgExistentes(base){
+  return new Set(state.productos.filter(x=>x.productoId===base.productoId).map(x=> cgClave((x.caracs||[]).map(c=>c.opcion_id))).filter(Boolean));
+}
+function cgCombos(){
+  const ejes = state.cgEjes.filter(e=>e.carId && e.sel.size);
+  if(!ejes.length) return [];
+  let combos = [[]];
+  ejes.forEach(e=>{
+    const ops = carOpcionesDe(e.carId).filter(o=>e.sel.has(o.id));
+    combos = combos.flatMap(c=> ops.map(o=> c.concat([o])));
+  });
+  return combos.map(c=>c.slice().sort((a,b)=> carOrdenDe(a.caracteristica_id) - carOrdenDe(b.caracteristica_id)));
+}
+function cgRenderEjes(){
+  const usadas = new Set(state.cgEjes.map(e=>e.carId));
+  $('cg-ejes').innerHTML = state.cgEjes.map((e,i)=>{
+    const cars = carActivas().filter(k=>k.id===e.carId || !usadas.has(k.id));
+    const ops = carOpcionesDe(e.carId).filter(o=>o.activo);
+    return `<div class="card" style="background:var(--bg);margin:0 0 8px;padding:10px;">
+      <div class="fila" style="gap:8px;align-items:flex-end;flex-wrap:wrap;">
+        <div class="campo" style="margin:0;min-width:180px;"><label>Característica</label><select class="cg-k" data-i="${i}"><option value="">(elegir…)</option>${cars.map(k=>`<option value="${k.id}" ${k.id===e.carId?'selected':''}>${carEsc(k.nombre)}</option>`).join('')}</select></div>
+        ${e.carId ? `<button type="button" class="btn-gris cg-todas" data-i="${i}" style="padding:4px 10px;">Todas</button><button type="button" class="btn-gris cg-ninguna" data-i="${i}" style="padding:4px 10px;">Ninguna</button>` : ''}
+        <button type="button" class="btn-gris cg-quitar" data-i="${i}" style="padding:4px 10px;">Quitar</button>
+      </div>
+      ${e.carId ? `<div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;">${ops.length ? ops.map(o=>`<label style="display:inline-flex;gap:5px;align-items:center;"><input type="checkbox" class="cg-o" data-i="${i}" value="${o.id}" ${e.sel.has(o.id)?'checked':''} style="width:auto;"> ${carEsc(carEtiquetaOpcion(o))}</label>`).join('') : '<span class="nota">Esta característica no tiene opciones. Agrégalas en Catálogos base → Características.</span>'}</div>` : ''}
+    </div>`;
+  }).join('');
+  $('cg-agregar-eje').style.display = (state.cgEjes.length < 3 && carActivas().some(k=>!usadas.has(k.id))) ? '' : 'none';
+}
+function cgRenderCombos(){
+  const base = state.cgBase, existentes = cgExistentes(base), combos = cgCombos();
+  if(combos.length > 300){ $('cg-body').innerHTML = '<tr><td colspan="4" class="nota">Son demasiadas combinaciones (más de 300). Reduce las opciones elegidas.</td></tr>'; return; }
+  $('cg-body').innerHTML = combos.length ? combos.map(c=>{
+    const ids = c.map(o=>o.id), clave = cgClave(ids), ya = existentes.has(clave);
+    const d = state.cgDatos.get(clave) || { chk: true, cant: '0', cod: '' };
+    return `<tr><td><input type="checkbox" class="cg-chk" data-k="${clave}" ${(ya||!d.chk)?'':'checked'} ${ya?'disabled':''} style="width:auto;"></td>
+      <td>${carEsc(c.map(o=>o.nombre).join(' / '))}${ya?' <span class="nota">· ya existe</span>':''}</td>
+      <td class="num"><input type="number" class="cg-cant" data-k="${clave}" min="0" step="1" value="${carEsc(d.cant)}" style="width:84px;" ${ya?'disabled':''}></td>
+      <td><input type="text" class="cg-cod" data-k="${clave}" value="${carEsc(d.cod)}" style="width:150px;" ${ya?'disabled':''}></td></tr>`;
+  }).join('') : '<tr><td colspan="4" class="nota">Elige una característica y marca sus opciones para ver las combinaciones.</td></tr>';
+}
+function cgPintar(){ cgRenderEjes(); cgRenderCombos(); }
+function abrirCarGen(){
+  const base = state.productos.find(x=>x.varianteId === state.varianteEditId); if(!base) return;
+  if(formTieneCambios()){ $('prod-car-error').innerHTML = '<div class="msg-error">Guarda primero los cambios del artículo y luego genera las combinaciones.</div>'; return; }
+  if(!carActivas().length){ $('prod-car-error').innerHTML = '<div class="msg-error">Primero da de alta características y opciones en Catálogos base → Características.</div>'; return; }
+  $('prod-car-error').innerHTML = '';
+  state.cgBase = base; state.cgDatos = new Map();
+  state.cgEjes = [{ carId: '', sel: new Set() }];
+  $('cg-titulo').textContent = `Generar combinaciones — ${base.nombreBase || base.nombre}`;
+  $('cg-nota').textContent = (base.caracs||[]).length
+    ? 'Cada variante nueva nace con el mismo precio, impuestos y foto de esta, con su propia existencia, código de barras, mínimo y máximo (esos dos se capturan después abriendo cada variante).'
+    : 'Esta variante todavía no tiene características: la primera combinación que marques se queda en este mismo registro (conserva su existencia) y las demás se crean nuevas con el mismo precio, impuestos y foto.';
+  $('cg-error').innerHTML = '';
+  cgPintar();
+  $('modal-car-gen').classList.add('activo');
+}
+$('btn-car-generar').addEventListener('click', abrirCarGen);
+$('cg-agregar-eje').addEventListener('click', ()=>{ if(state.cgEjes.length < 3){ state.cgEjes.push({ carId: '', sel: new Set() }); cgPintar(); } });
+$('cg-ejes').addEventListener('change', (e)=>{
+  const i = Number(e.target.dataset.i), eje = state.cgEjes[i]; if(!eje) return;
+  if(e.target.classList.contains('cg-k')){ eje.carId = e.target.value; eje.sel = new Set(); }
+  else if(e.target.classList.contains('cg-o')){ if(e.target.checked) eje.sel.add(e.target.value); else eje.sel.delete(e.target.value); }
+  cgPintar();
+});
+$('cg-ejes').addEventListener('click', (e)=>{
+  const t = e.target.closest('button'); if(!t) return;
+  const i = Number(t.dataset.i), eje = state.cgEjes[i]; if(!eje) return;
+  if(t.classList.contains('cg-todas')) eje.sel = new Set(carOpcionesDe(eje.carId).filter(o=>o.activo).map(o=>o.id));
+  else if(t.classList.contains('cg-ninguna')) eje.sel = new Set();
+  else if(t.classList.contains('cg-quitar')){ state.cgEjes.splice(i,1); if(!state.cgEjes.length) state.cgEjes.push({ carId: '', sel: new Set() }); }
+  else return;
+  cgPintar();
+});
+$('cg-body').addEventListener('input', (e)=>{
+  const k = e.target.dataset.k; if(!k) return;
+  const d = state.cgDatos.get(k) || { chk: true, cant: '0', cod: '' };
+  if(e.target.classList.contains('cg-cant')) d.cant = e.target.value;
+  if(e.target.classList.contains('cg-cod')) d.cod = e.target.value;
+  if(e.target.classList.contains('cg-chk')) d.chk = e.target.checked;
+  state.cgDatos.set(k, d);
+});
+$('cg-body').addEventListener('change', (e)=>{
+  const k = e.target.dataset.k; if(!k) return;
+  const d = state.cgDatos.get(k) || { chk: true, cant: '0', cod: '' };
+  if(e.target.classList.contains('cg-chk')) d.chk = e.target.checked;
+  state.cgDatos.set(k, d);
+});
+$('cg-cancelar').addEventListener('click', ()=> $('modal-car-gen').classList.remove('activo'));
+$('cg-guardar').addEventListener('click', async ()=>{
+  const base = state.cgBase; if(!base) return;
+  const existentes = cgExistentes(base);
+  const filas = cgCombos().map(c=>{
+    const ids = c.map(o=>o.id), k = cgClave(ids);
+    const d = state.cgDatos.get(k) || { chk: true, cant: '0', cod: '' };
+    return { k, ids, d };
+  }).filter(x=>!existentes.has(x.k) && x.d.chk).map(x=>({ opciones: x.ids, cantidad_inicial: x.d.cant || '0', codigo: (x.d.cod||'').trim() }));
+  if(!filas.length){ $('cg-error').innerHTML = '<div class="msg-error">Marca al menos una combinación nueva.</div>'; return; }
+  $('cg-guardar').disabled = true;
+  const { error } = await sb.rpc('agregar_variantes_caracteristicas', { p: { variante_id: base.varianteId, almacen_id: state.almacenId, filas } });
+  $('cg-guardar').disabled = false;
+  if(error){ $('cg-error').innerHTML = `<div class="msg-error">${carEsc(error.message)}</div>`; return; }
+  $('modal-car-gen').classList.remove('activo');
+  await recargarProductoPuntual(base.productoId);
+  abrirProducto(base.varianteId);
+});
+
 function irAPanelDatos(){
   document.querySelectorAll('#prod-tabs .tab-btn').forEach(b=>b.classList.remove('activo'));
   $('prod-tabs').querySelector('[data-prodtab="prod-panel-datos"]').classList.add('activo');
   $('prod-panel-datos').style.display = 'block';
+  $('prod-panel-car').style.display = 'none';
   $('prod-panel-kardex').style.display = 'none';
 }
 
@@ -5681,10 +5882,10 @@ function irAPanelDatos(){
 function actualizarTituloProducto(){
   const _tl = $('prod-talla') && $('prod-talla').value ? $('prod-talla').options[$('prod-talla').selectedIndex].text : '';
   const _cl = nombreColorSeleccionado();
-  const _ct = (_cl && !esVarianteUnica(_cl)) ? (_tl ? `${_cl} / ${_tl}` : _cl) : _tl;
+  const _ct = carNombresForm().join(' / ');
   const nombre = nombreConColor($('prod-nombre').value.trim(), _ct);
   const nuevoColor = !state.varianteEditId && state.productoEditId;
-  const prefijo = nuevoColor ? 'Nuevo color' : (state.varianteEditId ? 'Editar producto' : 'Nuevo producto');
+  const prefijo = nuevoColor ? 'Nueva variante' : (state.varianteEditId ? 'Editar producto' : 'Nuevo producto');
   $('producto-titulo').textContent = nombre ? `${prefijo} — ${nombre}` : prefijo;
 }
 $('prod-nombre').addEventListener('input', actualizarTituloProducto);
@@ -5722,8 +5923,8 @@ function abrirProducto(varianteId){
   $('prod-eliminar').style.display = p ? '' : 'none';
   $('prod-duplicar').style.display = (p && tieneEdicionMenu('catalogo')) ? '' : 'none';
   $('prod-nombre').value = p?.nombreBase ?? p?.nombre ?? '';
-  llenarSelectColores(p ? p.colorId : null, p);
-  llenarSelectTallas(p ? p.tallaId : null);
+  cargarFilasCaracteristicas(p);
+  $('prod-car-error').innerHTML = '';
   $('prod-precio-propio').checked = !!p?.precioPropio;
   renderColoresProducto(p);
   actualizarTituloProducto();
@@ -5935,16 +6136,17 @@ function renderColoresProducto(p){
   const hermanos = p ? state.productos.filter(x=>x.productoId === p.productoId) : [];
   // El botón solo aplica a un artículo ya guardado; el checkbox de precio propio, cuando hay más de un color
   btn.style.display = (p && tieneEdicionMenu('catalogo')) ? '' : 'none';
-  $('btn-agregar-tallas').style.display = (p && tieneEdicionMenu('catalogo') && (state.tallas||[]).length) ? '' : 'none';
+  $('btn-car-generar').style.display = (p && tieneEdicionMenu('catalogo')) ? '' : 'none';
+  $('btn-agregar-tallas').style.display = 'none';
   $('prod-precio-propio-wrap').style.display = (hermanos.length > 1 || nuevoColor) ? 'flex' : 'none';
-  $('prod-foto-var-wrap').style.display = (hermanos.length > 1 || nuevoColor || (p && p.tallaId)) ? 'block' : 'none';
+  $('prod-foto-var-wrap').style.display = (hermanos.length > 1 || nuevoColor || (p && (p.caracs||[]).length)) ? 'block' : 'none';
   pintarFotoVariante();
   if(hermanos.length <= 1){ sec.style.display = 'none'; lista.innerHTML = ''; return; }
   sec.style.display = 'block';
-  lista.innerHTML = `<table style="width:100%;font-size:.88rem;"><thead><tr><th style="text-align:left;">Color / talla</th><th class="num">Existencia</th><th>Código</th><th></th></tr></thead><tbody>${
-    hermanos.sort((a,b)=> String(a.nombreVariante).replace(/ \/ .*$/,'').localeCompare(String(b.nombreVariante).replace(/ \/ .*$/,'')) || ((state.tallas||[]).findIndex(t=>t.id===a.tallaId)) - ((state.tallas||[]).findIndex(t=>t.id===b.tallaId))).map(h=>`
+  lista.innerHTML = `<table style="width:100%;font-size:.88rem;"><thead><tr><th style="text-align:left;">Variante</th><th class="num">Existencia</th><th>Código</th><th></th></tr></thead><tbody>${
+    hermanos.sort((a,b)=> String(a.nombreVariante).localeCompare(String(b.nombreVariante), 'es', { numeric: true })).map(h=>`
       <tr ${h.varianteId===p.varianteId ? 'style="background:#eef6ff;"' : ''}>
-        <td>${esVarianteUnica(h.nombreVariante) ? '(sin color)' : h.nombreVariante}${h.precioPropio ? ' <span class="nota">· precio propio</span>' : ''}</td>
+        <td>${esVarianteUnica(h.nombreVariante) ? '(sin características)' : h.nombreVariante}${h.precioPropio ? ' <span class="nota">· precio propio</span>' : ''}</td>
         <td class="num">${h.stock}</td><td>${h.codigoPrincipal || '—'}</td>
         <td>${h.varianteId===p.varianteId ? '<span class="nota">editando</span>' : `<button type="button" class="btn-secundario" data-color-var="${h.varianteId}" style="padding:2px 8px;">Abrir</button>`}</td>
       </tr>`).join('')}</tbody></table>`;
@@ -5960,12 +6162,14 @@ function abrirNuevoColor(){
     abrirProducto(base.varianteId);
     state.varianteEditId = null;            // variante nueva del MISMO artículo (state.productoEditId se conserva)
     state.productoEditId = base.productoId;
-    llenarSelectColores(null, base, true);
-    llenarSelectTallas(null);
+    // Nueva variante: parte con las mismas características que la actual pero SIN opción elegida
+    state.carFilas = (base.caracs||[]).map(c=>({ carId: c.caracteristica_id, opcionId: '' })).sort((a,b)=> carOrdenDe(a.carId) - carOrdenDe(b.carId));
+    if(!state.carFilas.length) state.carFilas.push({ carId: '', opcionId: '' });
+    renderCarFilas();
     $('prod-precio-propio').checked = false;
     $('prod-precio-propio-wrap').style.display = 'flex';
     $('prod-colores-seccion').style.display = 'none';
-    $('btn-agregar-color').style.display = 'none';
+    $('btn-agregar-color').style.display = 'none'; $('btn-car-generar').style.display = 'none';
     state.varImgActual = null; state.varImgNueva = null;
     $('prod-foto-var-wrap').style.display = 'block'; $('prod-foto-var-estado').textContent = '';
     pintarFotoVariante();
@@ -5976,7 +6180,7 @@ function abrirNuevoColor(){
     $('prod-nav').style.display = 'none';
     $('tab-kardex').disabled = true;
     actualizarTituloProducto();
-    $('prod-nombre-variante').focus();
+    $('tab-car').click();
     state.formSnapshot = capturarEstadoFormulario();
   });
 }
@@ -5992,8 +6196,7 @@ function abrirDuplicado(){
     abrirProducto(base.varianteId);
     state.varianteEditId = null; state.productoEditId = null;   // producto totalmente nuevo
     state.costoActual = null;
-    llenarSelectColores(base.colorId || null, null);
-    llenarSelectTallas(base.tallaId || null);
+    cargarFilasCaracteristicas(base);
     renderColoresProducto(null);
     $('prod-precio-propio').checked = false;
     $('prod-nombre').value = (base.nombreBase || base.nombre) + ' (copia)';
@@ -6015,7 +6218,7 @@ function capturarEstadoFormulario(){
     imagen: state.imagenUrlNueva || state.imagenUrlActual || null,
     fotoVar: (state.varImgNueva !== null && state.varImgNueva !== undefined) ? state.varImgNueva : (state.varImgActual || null),
     nombre: $('prod-nombre').value.trim(),
-    colorId: $('prod-nombre-variante').value, tallaId: $('prod-talla').value, precioPropio: $('prod-precio-propio').checked,
+    car: leerCaracteristicasForm(), filasCar: state.carFilas.length, precioPropio: $('prod-precio-propio').checked,
     marca: $('prod-marca').value,
     categoria: $('prod-categoria').value,
     linea: $('prod-linea').value,
@@ -6282,10 +6485,15 @@ async function guardarProducto(){
   }
 
   const nuevoColor = !state.varianteEditId && !!state.productoEditId;
-  if(nuevoColor && !$('prod-nombre-variante').value && !$('prod-talla').value){
-    $('prod-error').innerHTML = '<div class="msg-error">Elige el color o la talla de la lista (si falta, agrégalo en Catálogos base → Colores o Tallas).</div>';
-    return false;
-  }
+  { const incompleta = state.carFilas.find(f=>!f.carId || !f.opcionId);
+    if(incompleta){
+      $('prod-error').innerHTML = `<div class="msg-error">Elige la opción de ${incompleta.carId ? '«'+carEsc(carNombre(incompleta.carId))+'»' : 'la característica'} o quita esa característica (pestaña Características).</div>`;
+      return false;
+    }
+    if(nuevoColor && !leerCaracteristicasForm().length){
+      $('prod-error').innerHTML = '<div class="msg-error">Elige al menos una característica para la nueva variante (pestaña Características; si falta una opción, agrégala con «+ Nueva opción» o en Catálogos base → Características).</div>';
+      return false;
+    } }
   const impuestoIds = Array.from(document.querySelectorAll('#prod-impuestos .chk-impuesto:checked')).map(chk=>chk.value);
   const preciosDirectos = Array.from(document.querySelectorAll('#prod-precios .precio-sin')).map(el=>({
     lista_precio_id: el.dataset.lista, precio: parseMoney(el.value)||0,
@@ -6302,7 +6510,7 @@ async function guardarProducto(){
     activo: $('prod-activo').checked, activo_reparto: $('prod-activo-reparto').checked,
     imagen_url: state.imagenUrlNueva || state.imagenUrlActual || null,
     ...($('prod-foto-var-wrap').style.display !== 'none' ? { variante_imagen_url: (state.varImgNueva !== null && state.varImgNueva !== undefined) ? state.varImgNueva : (state.varImgActual || '') } : {}),
-    color_id: $('prod-nombre-variante').value || null, talla_id: $('prod-talla').value || null, nombre_variante: 'Único', precio_propio: $('prod-precio-propio').checked,
+    caracteristicas: leerCaracteristicasForm(), nombre_variante: 'Único', precio_propio: $('prod-precio-propio').checked,
     impuesto_ids: impuestoIds,
     precios_directos: preciosDirectos,
     almacen_id: state.almacenId, minimo: $('prod-minimo').value, maximo: $('prod-maximo').value,
@@ -6317,7 +6525,7 @@ async function guardarProducto(){
   }
   state.varianteEditId = data; // variante recién creada/editada — usado por el flujo de altas pendientes de XML
   // La foto es por COLOR: si se cambió, se copia a todas las tallas de ese mismo color del artículo.
-  { const colorSel = $('prod-nombre-variante').value;
+  { const colorSel = opcionColorForm();
     if(colorSel && state.varImgNueva !== null && state.varImgNueva !== undefined){
       const { data: vf } = await sb.from('variantes').select('producto_id').eq('id', data).maybeSingle();
       if(vf?.producto_id) await sb.from('variantes').update({ imagen_url: state.varImgNueva || null }).eq('producto_id', vf.producto_id).eq('color_id', colorSel);
@@ -9409,6 +9617,33 @@ $('cxp-exportar').addEventListener('click', async ()=>{
 // de roles los ve de solo lectura. Todas las escrituras van directo contra la tabla (sin RPC nueva)
 // porque la única regla de negocio real ya la aplica RLS — no hace falta validación de servidor.
 const CATALOGOS_SIMPLES = {
+  caracteristicas: {
+    tabla: 'caracteristicas', tituloPlural: 'Características', tituloSingular: 'característica',
+    campos: [
+      { id:'nombre', label:'Nombre de la característica (ej. Sabor, Figura, Material). No cambies el nombre de Color ni de Talla.', tipo:'texto', requerido:true },
+      { id:'orden', label:'Orden (1 = primera; define el orden en que se arma el nombre de la variante, ej. «Rojo / M / Fresa»)', tipo:'numero', requerido:true },
+    ],
+    tieneActivo: true, orden: 'orden',
+    columnas: [{ label:'Orden', valor:r=>r.orden }, { label:'Característica', valor:r=>r.nombre }, { label:'Opciones', valor:r=>(state.carOpciones||[]).filter(o=>o.caracteristica_id===r.id).length }],
+  },
+  car_opciones: {
+    tabla: 'caracteristica_opciones', tituloPlural: 'Opciones de características', tituloSingular: 'opción de característica',
+    campos: [
+      { id:'caracteristica_id', label:'Característica', tipo:'select', fuente:'caracteristicas', requerido:true },
+      { id:'nombre', label:'Opción (como se verá, ej. Fresa, Mickey, M, Rojo)', tipo:'texto', requerido:true },
+      { id:'grupo', label:'Grupo (opcional — ej. Letras / Numérica / Calzado en tallas)', tipo:'texto' },
+      { id:'orden', label:'Orden (opcional — vacío = al final, en el orden en que se dan de alta)', tipo:'numero' },
+    ],
+    tieneActivo: true, orden: 'orden',
+    comparar: (a,b)=> (Number((state.carCaracteristicas||[]).find(k=>k.id===a.caracteristica_id)?.orden ?? 99) - Number((state.carCaracteristicas||[]).find(k=>k.id===b.caracteristica_id)?.orden ?? 99))
+      || (a.grupo||'').localeCompare(b.grupo||'', 'es') || (Number(a.orden)||0) - (Number(b.orden)||0) || String(a.creado_en).localeCompare(String(b.creado_en)),
+    columnas: [
+      { label:'Característica', valor:r=>(state.carCaracteristicas||[]).find(k=>k.id===r.caracteristica_id)?.nombre || '—' },
+      { label:'Grupo', valor:r=>r.grupo || '—' },
+      { label:'Orden', valor:r=>r.orden },
+      { label:'Opción', valor:r=>r.nombre },
+    ],
+  },
   colores: {
     tabla: 'colores', tituloPlural: 'Colores', tituloSingular: 'color',
     campos: [{ id:'nombre', label:'Nombre del color', tipo:'texto', requerido:true }],
@@ -9609,6 +9844,7 @@ const CATALOGOS_SIMPLES = {
 };
 const CFG_FUENTES = {
   categorias: () => (state.cfgCache.categorias || state.categorias).map(c=>[c.id, c.nombre]),
+  caracteristicas: () => (state.carCaracteristicas||[]).filter(k=>k.activo).map(k=>[k.id, k.nombre]),
   sucursales: () => (state.cfgCache.sucursales || state.sucursales).map(s=>[s.id, s.nombre]),
   almacenes: () => state.almacenes.map(a=>[a.id, a.nombre]),
   usuarios: () => state.usuariosEmpresa.map(u=>[u.id, u.nombre]),
@@ -9641,6 +9877,7 @@ async function recargarTallas(){
 }
 async function cargarYRenderCatalogoSimple(key){
   const cfg = CATALOGOS_SIMPLES[key];
+  if(key === 'caracteristicas' || key === 'car_opciones') await recargarCaracteristicas();
   let q = sb.from(cfg.tabla).select('*');
   if(!cfg.global && !cfg.omitirEmpresaId) q = q.eq('empresa_id', state.empresaId); // solo la empresa activa
   q = cfg.ordenes ? cfg.ordenes.reduce((qq, c)=>qq.order(c, { ascending: true }), q)
@@ -9652,6 +9889,7 @@ async function cargarYRenderCatalogoSimple(key){
     if(key === 'lineas'){ const ids = new Set((state.categorias||[]).map(c=>c.id)); data = (dataTodas||[]).filter(r=>ids.has(r.categoria_id)); }
     else if(key === 'cajas'){ const ids = new Set((state.sucursales||[]).map(x=>x.id)); data = (dataTodas||[]).filter(r=>ids.has(r.sucursal_id)); }
   }
+  if(!error && cfg.comparar) data = (data||[]).slice().sort(cfg.comparar);
   if(!error) state.cfgCache[key] = data || [];
   if(key === 'categorias') state.categorias = state.cfgCache.categorias || state.categorias; // para el select de Líneas
   renderCatalogoSimple(key);
@@ -9858,6 +10096,16 @@ $('cfg-modal-guardar').addEventListener('click', async ()=>{
   }
   if(!cfg.global && !cfg.omitirEmpresaId) payload.empresa_id = state.empresaId;
   if(cfg.tieneActivo) payload.activo = $('cfg-campo-activo').checked;
+  if(key === 'caracteristicas' && state.cfgEditId){
+    const ant = (state.cfgCache.caracteristicas||[]).find(r=>r.id===state.cfgEditId);
+    if(ant && ['color','talla'].includes(ant.nombre.toLowerCase()) && ant.nombre.toLowerCase() !== payload.nombre.toLowerCase()){
+      $('cfg-modal-error').innerHTML = `<div class="msg-error">«${carEsc(ant.nombre)}» es una característica base del sistema: no se puede renombrar (sí puedes cambiar su orden o desactivarla).</div>`;
+      return;
+    }
+  }
+  if(key === 'car_opciones' && (payload.orden == null || payload.orden === '')){
+    payload.orden = (state.cfgCache.car_opciones||[]).filter(o=>o.caracteristica_id===payload.caracteristica_id).reduce((m,o)=>Math.max(m, Number(o.orden)||0), 0) + 1;
+  }
   if(key === 'lineas' && !payload.categoria_id){
     $('cfg-modal-error').innerHTML = '<div class="msg-error">Elige una categoría.</div>';
     return;
@@ -9887,6 +10135,8 @@ $('cfg-modal-guardar').addEventListener('click', async ()=>{
     // traduce el error técnico de Postgres a algo entendible.
     const mensaje = (key === 'periodos' && /duplicate key|unique constraint/i.test(error.message))
       ? `Ya existe un período con la clave "${payload.clave}" — usa otra o edita el que ya existe.`
+      : ((key === 'caracteristicas' || key === 'car_opciones') && /duplicate key|unique constraint/i.test(error.message))
+        ? `Ya existe «${payload.nombre}» (se ignoran mayúsculas) — úsalo tal como está.`
       : (key === 'colores' && /duplicate key|unique constraint/i.test(error.message))
         ? `Ya existe el color "${payload.nombre}" (se ignoran mayúsculas, acentos y espacios) — úsalo tal como está.`
         : error.message;
@@ -9899,6 +10149,7 @@ $('cfg-modal-guardar').addEventListener('click', async ()=>{
   // filtros de Catálogo; Proveedores/Sucursales → el select de "Nueva compra" y el resto de
   // Inventario), se refresca también esa copia para que se vea al toque sin salir y volver a entrar.
   if(key === 'tallas') await recargarTallas();
+  if(key === 'caracteristicas' || key === 'car_opciones'){ await recargarCaracteristicas(); await cargarYRenderCatalogoSimple(key); }
   if(key === 'colores'){
     const { data: colores } = await sb.from('colores').select('*').eq('empresa_id', state.empresaId).eq('activo', true).order('nombre');
     state.colores = colores || [];
