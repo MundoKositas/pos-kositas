@@ -2492,7 +2492,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.55.012';
+const APP_VERSION = '1.55.013';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -7634,6 +7634,55 @@ function preguntarAplicarPrecioVariantes(items){
   });
 }
 
+// Etapa 5: un código del XML que comparten varias variantes del mismo artículo (sabores, figuras…).
+// Se pregunta cuántas piezas de lo facturado corresponden a cada variante; debe sumar el total.
+function repartirXmlEntreVariantes(r){
+  return new Promise(resolve=>{
+    const fondo = document.createElement('div');
+    fondo.className = 'modal-fondo activo';
+    fondo.style.zIndex = '140';
+    const lp = obtenerListaPublica();
+    const vars = r.variantes.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
+    const filas = vars.map((v,i)=>`<div class="fila" style="justify-content:space-between;gap:8px;margin:6px 0;">
+        <span>${(v.imagenVariante||v.imagenUrl)?`<img src="${rpEsc(v.imagenVariante||v.imagenUrl)}" alt="" style="width:30px;height:30px;border-radius:5px;object-fit:cover;vertical-align:middle;margin-right:6px;">`:''}<strong>${rpEsc(v.nombre)}</strong> <span class="nota">(existencia ${Number(v.stock)||0})</span></span>
+        <input type="number" min="0" step="any" value="0" data-i="${i}" class="rep-inp" style="width:90px;"></div>`).join('');
+    fondo.innerHTML = `<div class="modal" style="max-width:560px;"><h2 style="margin-top:0;">Repartir lo facturado</h2>
+      <p class="nota">El código <strong>${rpEsc(r.noId)}</strong> (${rpEsc(r.descripcion||'')}) lo comparten varias variantes. Facturaron <strong>${r.total}</strong> pieza(s): indica cuántas son de cada una.</p>
+      ${filas}
+      <p id="rep-resumen" class="nota" style="margin:8px 0;"></p>
+      <div class="fila" style="justify-content:flex-end;gap:8px;">
+        <button class="btn-secundario" id="rep-omitir">Resolver después</button>
+        <button id="rep-ok" disabled>Agregar a la compra</button></div></div>`;
+    document.body.appendChild(fondo);
+    const inps = [...fondo.querySelectorAll('.rep-inp')];
+    const calc = ()=>{
+      const sum = redondear6(inps.reduce((t,x)=>t+(Number(x.value)||0),0));
+      const falta = redondear6(r.total - sum);
+      const res = fondo.querySelector('#rep-resumen');
+      res.textContent = falta===0 ? `Repartido completo: ${sum} de ${r.total}.` : (falta>0 ? `Asignadas ${sum} de ${r.total} — faltan ${falta}.` : `Te pasaste por ${-falta}.`);
+      res.style.color = falta===0 ? '#15803d' : '#b45309';
+      fondo.querySelector('#rep-ok').disabled = falta!==0;
+    };
+    inps.forEach(x=>x.addEventListener('input',calc)); calc();
+    fondo.querySelector('#rep-omitir').onclick = ()=>{ fondo.remove(); resolve(false); };
+    fondo.querySelector('#rep-ok').onclick = ()=>{
+      inps.forEach((x,i)=>{
+        const c = redondear6(Number(x.value)||0); if(c<=0) return;
+        const v = vars[i];
+        const ex = state.compraLineas.find(l=>l.varianteId===v.varianteId);
+        if(ex){ ex.cantidad += c; ex.costoUnitario = r.costo; }
+        else state.compraLineas.push({
+          varianteId: v.varianteId, productoId: v.productoId, nombre: v.nombre,
+          tasa: tasaTotalProducto(v), unidadMedidaId: v.unidadMedidaId,
+          ultimoCosto: v.costo, cantidad: c, costoUnitario: r.costo,
+          precioPublico: lp ? (v.precios.find(pr=>pr.listaPrecioId===lp.id)?.precio ?? null) : null,
+        });
+      });
+      fondo.remove(); resolve(true);
+    };
+  });
+}
+
 function agregarLineaCompra(producto, cantidad){
   cantidad = cantidad || 1;
   const existente = state.compraLineas.find(l=>l.varianteId===producto.varianteId);
@@ -8180,6 +8229,7 @@ $('compra-xml-archivo').addEventListener('change', async (e)=>{
     }
 
     let agregados = 0;
+    const repartos = [];
     state.xmlPendientes = [];
     state.xmlProveedorId = proveedorId;
     conceptos.forEach(c=>{
@@ -8202,7 +8252,15 @@ $('compra-xml-archivo').addEventListener('change', async (e)=>{
       // que coincidió (ej. código de caja = 24 piezas); si no, 1.
       let piezas = refGuardada && producto ? refGuardada.piezas : 1;
       if(!producto && noId){
-        producto = state.productos.find(p=>p.activo && p.codigos.some(cod=>cod.codigo===noId));
+        const coinciden = state.productos.filter(p=>p.activo && p.codigos.some(cod=>cod.codigo===noId));
+        // Código compartido entre variantes del mismo artículo (sabores, figuras…): hay que repartir.
+        if(coinciden.length > 1 && coinciden.every(x=>x.productoId===coinciden[0].productoId)){
+          const cod0 = coinciden[0].codigos.find(x=>x.codigo===noId);
+          const pz = Math.max(1, Number(cod0?.factor) || 1);
+          repartos.push({ noId, descripcion, variantes: coinciden, total: redondear6(cantidad*pz), costo: redondear6(valorUnitario/pz), cantidadXml: cantidad, valorXml: valorUnitario });
+          return;
+        }
+        producto = coinciden[0] || null;
         if(producto){ const cod = producto.codigos.find(x=>x.codigo===noId); piezas = Math.max(1, Number(cod?.factor) || 1); }
       }
 
@@ -8226,6 +8284,12 @@ $('compra-xml-archivo').addEventListener('change', async (e)=>{
       }
     });
 
+    let repartidos = 0;
+    for(const r of repartos){
+      const res = await repartirXmlEntreVariantes(r);
+      if(res){ agregados++; repartidos++; }
+      else state.xmlPendientes.push({ noId:r.noId, descripcion:r.descripcion, claveProdServ:'', cantidad:r.cantidadXml, valorUnitario:r.valorXml, tasaXml:0 });
+    }
     if(folio) $('compra-folio').value = folio;
     if(fecha) $('compra-fecha').value = fecha;
     renderLineasCompra(true);
