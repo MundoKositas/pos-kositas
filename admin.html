@@ -2085,7 +2085,7 @@
       <p class="nota">El costo solo se actualiza con las compras (entradas de inventario, aún por construir) — aquí siempre es de solo lectura.</p>
       <div id="prod-precios"></div>
 
-      <h3 class="seccion">Códigos de barra</h3>
+      <h3 class="seccion" id="prod-sec-codigos">Códigos de barra</h3>
       <div class="campo">
         <p class="nota" style="margin:0 0 6px;">El primero es el principal (individual). Agrega más si el producto también se vende o compra en caja/paquete con su propio código — indica cuántas piezas individuales trae.</p>
         <div id="prod-codigos"></div>
@@ -2132,6 +2132,7 @@
       <div id="prod-car-filas"></div>
       <button type="button" class="btn-secundario" id="btn-car-agregar">+ Agregar característica</button>
       <div id="prod-car-error"></div>
+      <button type="button" class="btn-gris" id="btn-car-ir-codigos" style="margin-top:8px;">Ir a los códigos de barra de esta variante ↓</button>
       <label id="prod-precio-propio-wrap" style="display:none;align-items:center;gap:8px;margin-top:10px;"><input type="checkbox" id="prod-precio-propio" style="width:auto;"> Esta variante tiene precio propio (no se actualiza cuando cambia el precio de las demás variantes)</label>
       <div id="prod-foto-var-wrap" style="display:none;margin-top:10px;">
         <label>Foto de esta variante <span class="nota" style="font-weight:400;">(opcional — se ve en la tienda en línea al elegir esta opción y en la ventana de selección del POS)</span></label>
@@ -2486,7 +2487,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.55.009';
+const APP_VERSION = '1.55.010';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -5730,6 +5731,10 @@ function renderCarFilas(){
   const quedan = carActivas().some(k=>!usadas.has(k.id));
   $('btn-car-agregar').style.display = (state.carFilas.length < 3 && quedan) ? '' : 'none';
 }
+$('btn-car-ir-codigos').addEventListener('click', ()=>{
+  $('prod-tabs').querySelector('[data-prodtab="prod-panel-datos"]').click();
+  setTimeout(()=> $('prod-sec-codigos').scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+});
 $('btn-car-agregar').addEventListener('click', ()=>{
   if(state.carFilas.length >= 3) return;
   state.carFilas.push({ carId: '', opcionId: '' }); renderCarFilas(); actualizarTituloProducto();
