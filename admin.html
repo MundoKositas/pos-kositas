@@ -2494,7 +2494,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.55.014';
+const APP_VERSION = '1.55.015';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -5773,6 +5773,31 @@ async function recargarGruposEq(){
     sel.value = [...sel.options].some(o=>o.value===previo) ? previo : '';
   }
 }
+// Si el artículo pertenece a un grupo equivalente, mínimo / máximo / múltiplo se muestran con los
+// valores del grupo y no se pueden editar (el grupo manda). Los valores propios del artículo se
+// conservan y se restauran si se le quita el grupo.
+const CAMPOS_GRUPO_EQ = [['prod-minimo','minimo'], ['prod-maximo','maximo'], ['prod-multiplo','multiplo_pedido']];
+function aplicarBloqueoGrupoEq(){
+  const g = (state.gruposEq||[]).find(x=>x.id === $('prod-grupo-eq').value);
+  let nota = $('prod-grupo-eq-nota');
+  if(!nota){
+    nota = document.createElement('p'); nota.id = 'prod-grupo-eq-nota'; nota.className = 'nota'; nota.style.margin = '4px 0 0';
+    $('prod-grupo-eq').parentNode.appendChild(nota);
+  }
+  CAMPOS_GRUPO_EQ.forEach(([id, col])=>{
+    const el = $(id);
+    if(g){
+      if(el.dataset.propio === undefined) el.dataset.propio = el.value;
+      el.value = g[col]; el.disabled = true; el.style.background = '#eef1f5';
+    } else {
+      if(el.dataset.propio !== undefined){ el.value = el.dataset.propio; delete el.dataset.propio; }
+      el.disabled = false; el.style.background = '';
+    }
+  });
+  nota.textContent = g ? `Mínimo, máximo y múltiplo los controla el grupo «${g.nombre}». Para cambiarlos, edítalos en Catálogos base → Grupos equivalentes.` : '';
+}
+function valorPropioGrupoEq(id){ const el = $(id); return el.dataset.propio !== undefined ? el.dataset.propio : el.value; }
+$('prod-grupo-eq').addEventListener('change', aplicarBloqueoGrupoEq);
 // Resumen por grupo vigente (activo y con máximo > 0): existencia sumada de TODAS sus marcas.
 function gruposEqResumen(){
   const m = new Map();
@@ -6051,6 +6076,8 @@ function abrirProducto(varianteId){
   $('prod-multiplo').value = p?.multiploPedido ?? 1;
   $('prod-grupo-eq').value = p?.grupoEqId || '';
   $('prod-maximo').value = p?.maximo ?? 0;
+  CAMPOS_GRUPO_EQ.forEach(([id])=>{ delete $(id).dataset.propio; });
+  aplicarBloqueoGrupoEq();
   $('prod-inventariable').checked = p ? !!p.inventariable : true;
   $('prod-activo').checked = p ? !!p.activo : true;
   $('prod-activo-reparto').checked = p ? !!p.activoReparto : true;
@@ -6285,6 +6312,7 @@ function abrirNuevoColor(){
     pintarFotoVariante();
     renderCodigosBarra([{codigo:'', tipo:'individual', factor:1}]);
     $('prod-minimo').value = 0; $('prod-maximo').value = 0;
+    CAMPOS_GRUPO_EQ.forEach(([id])=>{ delete $(id).dataset.propio; }); aplicarBloqueoGrupoEq();
     $('prod-cant-inicial-campo').style.display = 'block'; $('prod-cant-inicial').value = 0; // color/talla nueva: sí lleva existencia inicial
     $('prod-eliminar').style.display = 'none'; $('prod-duplicar').style.display = 'none';
     $('prod-nav').style.display = 'none';
@@ -6623,7 +6651,7 @@ async function guardarProducto(){
     caracteristicas: leerCaracteristicasForm(), nombre_variante: 'Único', precio_propio: $('prod-precio-propio').checked,
     impuesto_ids: impuestoIds,
     precios_directos: preciosDirectos,
-    almacen_id: state.almacenId, minimo: $('prod-minimo').value, maximo: $('prod-maximo').value,
+    almacen_id: state.almacenId, minimo: valorPropioGrupoEq('prod-minimo'), maximo: valorPropioGrupoEq('prod-maximo'),
     cantidad_inicial: $('prod-cant-inicial').value,
     codigos_barra: codigosBarraPayload.map(c=>({ codigo: c.codigo, tipo: c.tipo, factor_unidades_base: c.factor })),
   };
@@ -6641,7 +6669,7 @@ async function guardarProducto(){
       if(vf?.producto_id) await sb.from('variantes').update({ imagen_url: state.varImgNueva || null }).eq('producto_id', vf.producto_id).eq('color_id', colorSel);
     } }
   { const { data: vv } = await sb.from('variantes').select('producto_id').eq('id', data).maybeSingle();
-    if(vv?.producto_id){ const { error: eL } = await sb.from('productos').update({ caracteristicas: $('prod-caracteristicas').value.trim() || null, clave_pedido: $('prod-clave-pedido').value.trim() || null, controla_lote: $('prod-controla-lote').checked, lleva_serie: $('prod-lleva-serie').checked, favorito: $('prod-favorito').checked, dias_entrega_sobre_pedido: Math.max(0, parseInt($('prod-dias-pedido').value,10)||0), multiplo_pedido: Math.max(1, parseInt($('prod-multiplo').value,10)||1), grupo_equivalencia_id: $('prod-grupo-eq').value || null }).eq('id', vv.producto_id); if(eL) console.error(eL); } }
+    if(vv?.producto_id){ const { error: eL } = await sb.from('productos').update({ caracteristicas: $('prod-caracteristicas').value.trim() || null, clave_pedido: $('prod-clave-pedido').value.trim() || null, controla_lote: $('prod-controla-lote').checked, lleva_serie: $('prod-lleva-serie').checked, favorito: $('prod-favorito').checked, dias_entrega_sobre_pedido: Math.max(0, parseInt($('prod-dias-pedido').value,10)||0), multiplo_pedido: Math.max(1, parseInt(valorPropioGrupoEq('prod-multiplo'),10)||1), grupo_equivalencia_id: $('prod-grupo-eq').value || null }).eq('id', vv.producto_id); if(eL) console.error(eL); } }
   { const { data: vp } = await sb.from('variantes').select('producto_id').eq('id', data).maybeSingle();
     await recargarProductoPuntual(vp?.producto_id || null); }
   // El snapshot se actualiza para que formTieneCambios() ya no detecte estos cambios como pendientes
