@@ -2132,6 +2132,11 @@
       <div id="prod-car-filas"></div>
       <button type="button" class="btn-secundario" id="btn-car-agregar">+ Agregar característica</button>
       <div id="prod-car-error"></div>
+      <div class="campo" style="margin-top:12px;max-width:380px;">
+        <label>Código de barras de esta variante (principal)</label>
+        <input type="text" id="prod-car-codigo" autocomplete="off" placeholder="Escanea o escribe el código de este sabor/figura…">
+        <p class="nota" style="margin:4px 0 0;">Es el mismo código principal de la pestaña Datos. Si la variante tiene más códigos (caja, etc.), se administran en Datos.</p>
+      </div>
       <button type="button" class="btn-gris" id="btn-car-ir-codigos" style="margin-top:8px;">Ir a los códigos de barra de esta variante ↓</button>
       <label id="prod-precio-propio-wrap" style="display:none;align-items:center;gap:8px;margin-top:10px;"><input type="checkbox" id="prod-precio-propio" style="width:auto;"> Esta variante tiene precio propio (no se actualiza cuando cambia el precio de las demás variantes)</label>
       <div id="prod-foto-var-wrap" style="display:none;margin-top:10px;">
@@ -2487,7 +2492,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.55.010';
+const APP_VERSION = '1.55.012';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -5674,6 +5679,12 @@ function renderCodigosBarra(codigos){
       renderCodigosBarra(filas);
     });
   });
+  sincronizarCodigoCar();
+}
+function sincronizarCodigoCar(){
+  const el = $('prod-car-codigo'); if(!el) return;
+  const f = $('prod-codigos').querySelector('.codigo-valor');
+  el.value = f ? f.value : '';
 }
 function leerCodigosBarra(){
   return Array.from($('prod-codigos').querySelectorAll('.codigo-fila')).map(fila=>({
@@ -5682,6 +5693,11 @@ function leerCodigosBarra(){
     factor: Number(fila.querySelector('.codigo-factor').value) || 1,
   }));
 }
+$('prod-car-codigo').addEventListener('input', (e)=>{
+  const f = $('prod-codigos').querySelector('.codigo-valor');
+  if(f) f.value = e.target.value;
+});
+$('prod-codigos').addEventListener('input', (e)=>{ if(e.target.classList.contains('codigo-valor') && e.target === $('prod-codigos').querySelector('.codigo-valor')) sincronizarCodigoCar(); });
 $('btn-agregar-codigo').addEventListener('click', ()=>{
   const filas = leerCodigosBarra();
   filas.push({codigo:'', tipo:'individual', factor:1});
@@ -5712,13 +5728,22 @@ function cargarFilasCaracteristicas(p){
     .sort((a,b)=> carOrdenDe(a.carId) - carOrdenDe(b.carId));
   renderCarFilas();
 }
+function carClavesHermanas(){
+  // Combinaciones que ya tienen las OTRAS variantes de este artículo (la que se edita no cuenta)
+  return new Set(state.productos.filter(x=>state.productoEditId && x.productoId===state.productoEditId && x.varianteId!==state.varianteEditId)
+    .map(x=> (x.caracs||[]).map(c=>c.opcion_id).sort().join('|')).filter(Boolean));
+}
 function renderCarFilas(){
   const cont = $('prod-car-filas'); if(!cont) return;
   const usadas = new Set(state.carFilas.map(f=>f.carId));
+  const clavesHermanas = carClavesHermanas();
   const puedeEditarCat = tieneEdicionMenu('catalogo');
   cont.innerHTML = state.carFilas.length ? state.carFilas.map((f,i)=>{
     const cars = carActivas().filter(k=>k.id===f.carId || !usadas.has(k.id));
-    const opts = carOpcionesDe(f.carId).filter(o=>o.activo || o.id===f.opcionId);
+    const otras = state.carFilas.filter((_,j)=>j!==i);
+    const otrasCompletas = otras.every(x=>x.opcionId);
+    // No se ofrecen las opciones que ya tiene otra variante de este artículo (evita el error «ya existe» al guardar)
+    const opts = carOpcionesDe(f.carId).filter(o=> o.id===f.opcionId || (o.activo && !(otrasCompletas && clavesHermanas.has(otras.map(x=>x.opcionId).concat([o.id]).sort().join('|')))));
     return `<div class="fila" style="gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px;">
       <div class="campo" style="margin:0;min-width:170px;"><label>Característica</label>
         <select class="car-sel-k" data-i="${i}"><option value="">(elegir…)</option>${cars.map(k=>`<option value="${k.id}" ${k.id===f.carId?'selected':''}>${carEsc(k.nombre)}</option>`).join('')}</select></div>
@@ -5782,7 +5807,8 @@ function cgRenderEjes(){
   const usadas = new Set(state.cgEjes.map(e=>e.carId));
   $('cg-ejes').innerHTML = state.cgEjes.map((e,i)=>{
     const cars = carActivas().filter(k=>k.id===e.carId || !usadas.has(k.id));
-    const ops = carOpcionesDe(e.carId).filter(o=>o.activo);
+    const yaHay = state.cgEjes.length === 1 ? cgExistentes(state.cgBase) : new Set();
+    const ops = carOpcionesDe(e.carId).filter(o=>o.activo && !yaHay.has(o.id));
     return `<div class="card" style="background:var(--bg);margin:0 0 8px;padding:10px;">
       <div class="fila" style="gap:8px;align-items:flex-end;flex-wrap:wrap;">
         <div class="campo" style="margin:0;min-width:180px;"><label>Característica</label><select class="cg-k" data-i="${i}"><option value="">(elegir…)</option>${cars.map(k=>`<option value="${k.id}" ${k.id===e.carId?'selected':''}>${carEsc(k.nombre)}</option>`).join('')}</select></div>
@@ -5833,7 +5859,7 @@ $('cg-ejes').addEventListener('change', (e)=>{
 $('cg-ejes').addEventListener('click', (e)=>{
   const t = e.target.closest('button'); if(!t) return;
   const i = Number(t.dataset.i), eje = state.cgEjes[i]; if(!eje) return;
-  if(t.classList.contains('cg-todas')) eje.sel = new Set(carOpcionesDe(eje.carId).filter(o=>o.activo).map(o=>o.id));
+  if(t.classList.contains('cg-todas')) eje.sel = new Set(carOpcionesDe(eje.carId).filter(o=>o.activo && !(state.cgEjes.length === 1 && cgExistentes(state.cgBase).has(o.id))).map(o=>o.id));
   else if(t.classList.contains('cg-ninguna')) eje.sel = new Set();
   else if(t.classList.contains('cg-quitar')){ state.cgEjes.splice(i,1); if(!state.cgEjes.length) state.cgEjes.push({ carId: '', sel: new Set() }); }
   else return;
@@ -7566,6 +7592,48 @@ async function asignarLotesSeriesCompra(lineas, almacenId){
   return fallas;
 }
 
+// Precio público en compras: si el artículo tiene otras variantes y el precio cambió, se pregunta
+// si aplica solo a la variante comprada o a todas sus variantes.
+function lineasCompraConPrecioCambiado(){
+  const lp = obtenerListaPublica();
+  if(!lp) return [];
+  const res = [];
+  for(const l of state.compraLineas){
+    if(l.precioPublico == null || l.precioPublico === '') continue;
+    const hermanas = state.productos.filter(p=>p.productoId===l.productoId && p.varianteId!==l.varianteId);
+    if(!hermanas.length) continue;
+    const actual = state.productos.find(p=>p.varianteId===l.varianteId)?.precios.find(pr=>pr.listaPrecioId===lp.id)?.precio;
+    if(actual != null && Math.abs(Number(actual)-Number(l.precioPublico)) < 0.005) continue;
+    res.push({ linea:l, hermanas, anterior: actual ?? null });
+  }
+  return res;
+}
+function preguntarAplicarPrecioVariantes(items){
+  return new Promise(resolve=>{
+    const fondo = document.createElement('div');
+    fondo.className = 'modal-fondo activo';
+    fondo.style.zIndex = '140';
+    const filas = items.map((it,i)=>`
+      <div class="card" style="background:var(--bg);margin:8px 0;">
+        <strong>${rpEsc(it.linea.nombre)}</strong>
+        <div class="nota" style="margin:2px 0 6px;">Precio público: ${it.anterior!=null?money(it.anterior)+' → ':''}<strong>${money(it.linea.precioPublico)}</strong> · tiene ${it.hermanas.length} variante(s) más</div>
+        <label style="display:block;"><input type="radio" name="pv-${i}" value="una" checked> Cambiar solo esta variante</label>
+        <label style="display:block;"><input type="radio" name="pv-${i}" value="todas"> Cambiar todas las variantes del artículo</label>
+      </div>`).join('');
+    fondo.innerHTML = `<div class="modal" style="max-width:560px;"><h2 style="margin-top:0;">Cambio de precio al público</h2>
+      <p class="nota">Elige a quién se aplica el nuevo precio.</p>${filas}
+      <div class="fila" style="justify-content:flex-end;gap:8px;margin-top:10px;">
+        <button class="btn-secundario" id="pv-cancelar">Cancelar compra</button>
+        <button id="pv-ok">Continuar</button></div></div>`;
+    document.body.appendChild(fondo);
+    fondo.querySelector('#pv-cancelar').onclick = ()=>{ fondo.remove(); resolve(null); };
+    fondo.querySelector('#pv-ok').onclick = ()=>{
+      const r = items.map((it,i)=>fondo.querySelector(`input[name="pv-${i}"]:checked`).value==='todas' ? it : null).filter(Boolean);
+      fondo.remove(); resolve(r);
+    };
+  });
+}
+
 function agregarLineaCompra(producto, cantidad){
   cantidad = cantidad || 1;
   const existente = state.compraLineas.find(l=>l.varianteId===producto.varianteId);
@@ -7715,6 +7783,13 @@ $('compra-registrar').addEventListener('click', async ()=>{
   const errLS = validarLotesSeriesCompra();
   if(errLS){ $('compra-error').innerHTML = `<div class="msg-error">${rpEsc(errLS)}</div>`; return; }
   const listaPublica = obtenerListaPublica();
+  const cambiosPrecio = lineasCompraConPrecioCambiado();
+  let propagarPrecio = [];
+  if(cambiosPrecio.length){
+    const r = await preguntarAplicarPrecioVariantes(cambiosPrecio);
+    if(r === null) return;
+    propagarPrecio = r;
+  }
   const payload = {
     empresa_id: state.empresaId,
     sucursal_id: (state.almacenes.find(a=>a.id===$('compra-almacen').value)||{}).sucursal_id,
@@ -7746,6 +7821,12 @@ $('compra-registrar').addEventListener('click', async ()=>{
   const { error } = await sb.rpc('registrar_compra', { p: payload });
   $('compra-registrar').disabled = false;
   if(error){ $('compra-error').innerHTML = `<div class="msg-error">${error.message}</div>`; return; }
+  let falloPrecioVar = null;
+  if(propagarPrecio.length && listaPublica){
+    const filas = propagarPrecio.flatMap(it=>it.hermanas.map(h=>({ variante_id:h.varianteId, lista_precio_id:listaPublica.id, precio:Number(it.linea.precioPublico) })));
+    const { error: ePv } = await sb.from('variante_precios').upsert(filas, { onConflict:'variante_id,lista_precio_id' });
+    if(ePv) falloPrecioVar = ePv.message;
+  }
   const fallasLS = await asignarLotesSeriesCompra(state.compraLineas, $('compra-almacen').value);
   compraBorradorBorrar();
   state.compraLineas = [];
@@ -7757,6 +7838,7 @@ $('compra-registrar').addEventListener('click', async ()=>{
   renderLineasCompra();
   await cargarProductos();
   await cargarComprasLista();
+  if(falloPrecioVar) $('compra-error').innerHTML = `<div class="msg-error">La compra se registró, pero no se pudo aplicar el precio a las demás variantes: ${rpEsc(falloPrecioVar)}. Cámbialo desde la ficha del artículo.</div>`;
   if(fallasLS.length) $('compra-error').innerHTML = `<div class="msg-error">La compra se registró, pero no se pudo asignar: ${fallasLS.map(rpEsc).join(' · ')}. Asígnalo en Inventario → Lotes.</div>`;
   if(tipoCompra === 'credito' || tipoCompra === 'anticipo' || tipoCompra === 'mixto'){
     const { data: proveedores } = await sb.from('proveedores').select('*').eq('empresa_id', state.empresaId).eq('activo', true).order('nombre');
