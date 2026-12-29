@@ -2495,7 +2495,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.55.016';
+const APP_VERSION = '1.55.017';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -5392,7 +5392,19 @@ function pvProveedorDe(p){
   const h = pv.hist.get(p.varianteId);
   if(h) return { id: h.proveedor_id, origen: `Historial (${h.veces})` };
   if(p.proveedorInicialId) return { id: p.proveedorInicialId, origen: 'Inicial' };
+  // Variante sin compras propias: toma el proveedor del historial de otra variante del mismo artículo.
+  let mejor = null;
+  state.productos.forEach(x=>{ if(x.productoId === p.productoId && x.varianteId !== p.varianteId){ const hx = pv.hist.get(x.varianteId); if(hx && (!mejor || hx.veces > mejor.veces)) mejor = hx; } });
+  if(mejor) return { id: mejor.proveedor_id, origen: `Variante hermana (${mejor.veces})` };
   return { id: null, origen: '—' };
+}
+// Proveedor del artículo original al duplicarlo: su historial de compras (o el de sus variantes) o, si no, el inicial.
+async function proveedorOrigenDe(base){
+  if(!pv.hist.size){
+    const { data } = await sb.rpc('proveedor_sugerido_variantes', { p_empresa_id: state.empresaId });
+    pv.hist = new Map((data||[]).map(r=>[r.variante_id, r]));
+  }
+  return pvProveedorDe(base).id || null;
 }
 // Filas candidatas: mismo criterio del Reporte de resurtido (activo, inventariable, con máximo,
 // stock <= punto de reorden, temporadas vigentes), con búsqueda y filtro de proveedor propios.
@@ -6056,6 +6068,7 @@ async function recargarCatLin(){
   }catch(e){}
 }
 function abrirProducto(varianteId){
+  state.duplicadoDe = null;
   // Reset del flujo de "altas pendientes de XML" — solo se reactiva explícitamente desde
   // el handler de "xml-asociar-dar-alta", justo después de llamar a esta función. Cualquier otro camino que
   // abra este modal (Catálogo, "+ Dar de alta" normal de Compras/Ajustes/Traspasos) debe arrancar limpio.
@@ -6358,6 +6371,7 @@ function abrirDuplicado(){
     renderColoresProducto(null);
     $('prod-precio-propio').checked = false;
     $('prod-nombre').value = (base.nombreBase || base.nombre) + ' (copia)';
+    state.duplicadoDe = base; // al guardar, el nuevo artículo hereda el proveedor del original
     renderCodigosBarra([{codigo:'', tipo:'individual', factor:1}]);
     $('prod-cant-inicial-campo').style.display = 'block'; $('prod-cant-inicial').value = 0;
     $('prod-eliminar').style.display = 'none'; $('prod-duplicar').style.display = 'none';
@@ -6691,6 +6705,13 @@ async function guardarProducto(){
   { const { data: vv } = await sb.from('variantes').select('producto_id').eq('id', data).maybeSingle();
     if(vv?.producto_id){ const { error: eL } = await sb.from('productos').update({ caracteristicas: $('prod-caracteristicas').value.trim() || null, clave_pedido: $('prod-clave-pedido').value.trim() || null, controla_lote: $('prod-controla-lote').checked, lleva_serie: $('prod-lleva-serie').checked, favorito: $('prod-favorito').checked, dias_entrega_sobre_pedido: Math.max(0, parseInt($('prod-dias-pedido').value,10)||0), multiplo_pedido: Math.max(1, parseInt(valorPropioGrupoEq('prod-multiplo'),10)||1), grupo_equivalencia_id: $('prod-grupo-eq').value || null }).eq('id', vv.producto_id); if(eL) console.error(eL); } }
   { const { data: vp } = await sb.from('variantes').select('producto_id').eq('id', data).maybeSingle();
+    if(state.duplicadoDe && vp?.producto_id){
+      const origen = state.duplicadoDe; state.duplicadoDe = null;
+      try{
+        const provId = await proveedorOrigenDe(origen);
+        if(provId) await sb.from('productos').update({ proveedor_inicial_id: provId }).eq('id', vp.producto_id).is('proveedor_inicial_id', null);
+      }catch(eP){ console.error(eP); }
+    }
     await recargarProductoPuntual(vp?.producto_id || null); }
   // El snapshot se actualiza para que formTieneCambios() ya no detecte estos cambios como pendientes
   // (relevante para el flujo de "Guardar y continuar" desde el modal de cambios sin guardar).
