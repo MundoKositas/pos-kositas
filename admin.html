@@ -1035,6 +1035,7 @@
         <select id="pv-formato"><option value="xlsx">Excel</option><option value="pdf">PDF</option></select>
         <button type="button" class="btn-primario" id="pv-exportar-pedido">Exportar pedido</button>
         <button type="button" class="btn-gris" id="pv-exportar-reporte">Reporte de resurtido por proveedor</button>
+        <select id="pv-orden-lista" title="Orden de los artículos en la lista de surtido" style="width:auto;"><option value="alfa">Lista: orden alfabético</option><option value="marca">Lista: orden por marca</option></select>
         <button type="button" class="btn-gris" id="pv-exportar-lista" title="PDF horizontal en 4 columnas: cantidad, producto, marca (stock, reorden, máximo)">Lista de surtido (PDF 4 col.)</button>
         <span style="border-left:1px solid var(--borde);height:26px;margin:0 6px;"></span>
         <span class="nota" style="margin:0;">Proveedor inicial y múltiplos:</span>
@@ -2494,7 +2495,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 // Versión visible: MAYOR.MENOR.PARCHE — misma convención que pos.html, aplicación independiente.
-const APP_VERSION = '1.55.015';
+const APP_VERSION = '1.55.016';
 
 const money = (n) => (isNaN(Number(n)) ? '$0.00' : Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}));
 const $ = (id) => document.getElementById(id);
@@ -5574,6 +5575,10 @@ $('pv-exportar-lista').addEventListener('click', ()=>{
   const fs = 8, lh = 9.6, caja = 6;
   const titulo = `Lista de surtido — ${state.empresaNombre || ''} — ${new Date().toLocaleDateString('es-MX')}`;
   let col = 0, y = top, pag = 1, provActual = '';
+  const porMarca = $('pv-orden-lista').value === 'marca';
+  const esGrupoFila = f=>String(f.varianteId).startsWith('g:');
+  const nombreMarca = f=> esGrupoFila(f) ? 'Varias marcas (grupo equivalente)' : (f.marca && f.marca !== '—' ? f.marca : 'Sin marca');
+  const ordenMarca = f=> (esGrupoFila(f) ? '2' : (f.marca && f.marca !== '—' ? '0' : '1')) + nombreMarca(f);
   // Encabezado de cada hoja: título y página arriba; el proveedor centrado debajo (no se empalma con las columnas).
   const cabecera = ()=>{
     doc.setTextColor(0);
@@ -5594,8 +5599,23 @@ $('pv-exportar-lista').addEventListener('click', ()=>{
   pvAgrupar(filas).forEach((g, i)=>{
     provActual = `${g.nombre} (${g.filas.length} artículos)`;
     if(i === 0) cabecera(); else nuevaHoja(); // cada proveedor inicia en su propia hoja
-    g.filas.forEach(f=>{
-      const marca = f.marca && f.marca !== '—' ? ` ${f.marca}` : '';
+    let marcaActual = null;
+    const filasOrdenadas = porMarca
+      ? g.filas.slice().sort((a,b)=> ordenMarca(a).localeCompare(ordenMarca(b),'es') || a.nombre.localeCompare(b.nombre,'es'))
+      : g.filas;
+    filasOrdenadas.forEach(f=>{
+      if(porMarca && nombreMarca(f) !== marcaActual){
+        marcaActual = nombreMarca(f);
+        // el encabezado de marca no se queda solo al final de una columna: se pide espacio para él y el primer artículo
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+        avanzar(13 + 2*lh + 3);
+        if(y > top + 1) y += 4; // aire antes de la línea (salvo al inicio de columna)
+        doc.setLineWidth(0.5); doc.line(x0(), y, x0() + cw, y);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+        doc.text(marcaActual.toUpperCase(), x0(), y + 9.5);
+        y += 13;
+      }
+      const marca = !porMarca && f.marca && f.marca !== '—' ? ` ${f.marca}` : (porMarca && String(f.varianteId).startsWith('g:') ? ` ${f.marca}` : '');
       const texto = `${f.cantPedir} ${f.nombre}${marca} (${f.stock}, ${f.minimo}, ${f.maximo})`;
       doc.setFont('helvetica', 'normal'); doc.setFontSize(fs);
       const lineas = doc.splitTextToSize(texto, cw - caja - 4);
